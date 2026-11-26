@@ -15,7 +15,8 @@ def summarize(entry_dict: dict[str, Any]) -> dict[str, Any]:
     """Drop the bulky full state from snapshot entries for list views."""
     data = entry_dict.get("data")
     if entry_dict.get("kind") == SNAPSHOT and isinstance(data, dict):
-        entry_dict = {**entry_dict, "data": {k: v for k, v in data.items() if k != "state"}}
+        entry_dict = {**entry_dict, "data": {k: v for k, v in data.items()
+                                             if k not in ("state", "fields")}}
     return entry_dict
 
 

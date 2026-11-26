@@ -109,7 +109,7 @@ def test_proven_flag_timeline(runtime, api):
     start = runtime.ledger.get(2).at  # after both baseline snapshots
     r = tools_for(runtime, api).proven_flag_timeline("Production", "checkout_v2", start)
     assert r["verified"] is True and r["complete"] is True, r
-    assert [p["enabled"] for p in r["timeline"]] == [True, False]
+    assert [p["state"]["enabled"] for p in r["timeline"]] == [True, False]
     assert "Not witnessed" in r["meaning"]
 
     def lie(path, body):  # the server shows the later state as the earlier one
@@ -129,6 +129,17 @@ def test_proven_flag_timeline(runtime, api):
         assert r["verified"] is False and "REJECTED" in r["reason"], r
     assert tools_for(runtime, api, keys=[]).proven_flag_timeline("Production", "x", start)[
         "verified"] is False
+    def other_question(path, body):  # a genuine attestation, about something else
+        if path == "/api/attest":
+            from flagtrail.attest import attestation
+            late = runtime.ledger.get(runtime.ledger.size - 1).at
+            return json.loads(json.dumps(attestation(runtime.ledger, "Development", "banner_text",
+                                                     late)))
+        return body
+
+    r = tools_for(runtime, api, tamper=other_question).proven_flag_timeline(
+        "Production", "checkout_v2", start)
+    assert r["verified"] is False and "this attestation is about" in r["reason"], r
     early = tools_for(runtime, api).proven_flag_timeline("Production", "x", "2000-01-01T00:00:00Z")
     assert early["verified"] is False and "no signed snapshot" in early["reason"]
 

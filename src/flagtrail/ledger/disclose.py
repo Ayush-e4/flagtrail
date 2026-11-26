@@ -38,7 +38,15 @@ from .keys import b64decode_strict
 
 SALT_BYTES = 16
 OBJ, ARR = "_sd", "_sdl"
-Path = tuple[str, ...]  # one reveal pattern: keys or array indices, "*" matches any
+
+
+class _Any:
+    def __repr__(self) -> str:
+        return "ANY"
+
+
+ANY: Any = _Any()  # in a reveal path, matches every key or index ("*" in parse_path)
+Path = tuple[Any, ...]  # one reveal pattern: keys or array indices (strings), or ANY
 
 
 class DisclosureError(ValueError):
@@ -61,7 +69,9 @@ def salt(data: Any, rand: Callable[[int], bytes] = os.urandom) -> Any:
 
 
 def plain(salted: Any) -> Any:
-    """The salted tree -> the data it holds."""
+    """The salted tree -> the data it holds. Raises on anything that isn't one."""
+    if isinstance(salted, list):
+        raise DisclosureError("a salted tree holds arrays only inside _sdl")
     if isinstance(salted, dict):
         if OBJ in salted:
             return {m[1]: plain(m[2]) for m in salted[OBJ]}
@@ -85,12 +95,16 @@ def _commit(node: Any, pats: list[Path], full: bool, out: list[str] | None) -> A
         raise DisclosureError("a salted object must be exactly {_sd: [...]} or {_sdl: [...]}")
     is_obj = OBJ in node
     digests = []
+    seen: set[str] = set()
     for i, m in enumerate(node[OBJ] if is_obj else node[ARR]):
         if not isinstance(m, list) or len(m) != (3 if is_obj else 2) or not isinstance(m[0], str) \
                 or (is_obj and not isinstance(m[1], str)):
             raise DisclosureError("malformed member in a salted tree")
         label = m[1] if is_obj else str(i)
-        rest = [p[1:] for p in pats if p and p[0] in ("*", label)]
+        if is_obj and label in seen:
+            raise DisclosureError(f"key {label!r} appears twice in one object")
+        seen.add(label)
+        rest = [p[1:] for p in pats if p and (p[0] is ANY or p[0] == label)]
         shown = full or bool(rest)
         child = _commit(m[-1], [r for r in rest if r], full or () in rest,
                         out if shown else None)
@@ -102,7 +116,8 @@ def _commit(node: Any, pats: list[Path], full: bool, out: list[str] | None) -> A
 
 
 def parse_path(text: str) -> Path:
-    """``state.flags.new_checkout.enabled``, or a JSON array for keys with dots."""
+    """``state.flags.new_checkout.enabled`` (``*`` matches any key), or a JSON array of
+    literal keys, for keys that contain dots or are themselves ``*``."""
     text = text.strip()
     if text.startswith("["):
         parts = json.loads(text)
@@ -111,7 +126,7 @@ def parse_path(text: str) -> Path:
         return tuple(parts)
     if not text or any(not p for p in text.split(".")):
         raise ValueError(f"not a usable path: {text[:80]!r}")
-    return tuple(text.split("."))
+    return tuple(ANY if p == "*" else p for p in text.split("."))
 
 
 def open_view(committed: Any, disclosures: Any) -> tuple[Any, list[dict[str, Any]]]:

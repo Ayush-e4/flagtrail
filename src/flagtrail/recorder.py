@@ -17,7 +17,6 @@ import logging
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Any
 
 from .alerts import Alert, Alerter
@@ -41,7 +40,7 @@ class EnvState:
     hash: str
     state: dict[str, Any]
     seq: int
-    disclosable: bool = True  # False: a v1 entry, so record one v2 baseline for attestations
+    disclosable: bool = True  # False: written before attestations; record one fresh baseline
 
 
 class Recorder:
@@ -68,16 +67,8 @@ class Recorder:
         self._load()
 
     def _load(self) -> None:
-        """Rebuild in-memory state from the trail itself after a restart."""
-        for e in self.ledger.entries():
-            if e.kind == SNAPSHOT:
-                self.states[e.data["environment_id"]] = EnvState(
-                    e.data["state_hash"], e.data["state"], e.seq, e.salted is not None)
-            elif e.kind == "flagsmith.audit" and e.data.get("audit_id") is not None:
-                self.audit_ids[e.data["audit_id"]] = e.data
-            if isinstance(e.data, dict) and e.data.get("body_sha256"):
-                at = datetime.strptime(e.at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
-                self.replay.remember(e.data["body_sha256"], at.timestamp())
+        from .restore import restore
+        restore(self)
 
     # -- webhooks ------------------------------------------------------------
 
@@ -185,9 +176,10 @@ class Recorder:
             entry = self.ledger.append(SNAPSHOT, {
                 "environment": env.name, "environment_id": env.id, "project": env.project_name,
                 "state_hash": h, "state": state, "changes": changes,
+                "fields": {f: sorted(v) for f, v in state["flags"].items()},  # for attestations
                 "explained_by": [r.seq for r in used], "previous": last.seq if last else None,
             })
-            self.states[env.id] = EnvState(h, state, entry.seq, entry.salted is not None)
+            self.states[env.id] = EnvState(h, state, entry.seq)
             if last and silent:
                 self.suspects.append(Suspect(entry.seq, env.id, time.monotonic() + self.grace, silent))
             if last and used:

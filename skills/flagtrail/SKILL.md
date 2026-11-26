@@ -107,8 +107,10 @@ Call `proven_flag_timeline(environment, X, start, end)`. Each point in the
 `timeline` is a state the flag held from that `at` until the next point.
 With `complete: true`, no change in the period was left out. With
 `complete: false`, report the `problems` and don't claim the timeline is
-whole. The timeline covers the environment-level state only:
-`withheld_fields` counts hidden fields such as segment or identity overrides.
+whole. Each point's `state` holds every field of the flag. `withheld` names
+the override groups (`segment_overrides`, `identity_overrides`) left hidden, so
+the timeline is the environment default: say so if overrides could matter.
+`alerts_in_period` counts alerts raised meanwhile; their contents stay hidden.
 `reason` mentioning "format v1" means the period starts before this trail
 supported attestations, so use `flag_history` instead.
 

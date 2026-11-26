@@ -15,7 +15,7 @@ from flagtrail.ledger import (
     verify_inclusion_bundle,
 )
 from flagtrail.ledger.canonical import canonicalize
-from flagtrail.ledger.disclose import DisclosureError, commit, open_view, parse_path, plain, salt
+from flagtrail.ledger.disclose import ANY, DisclosureError, commit, open_view, parse_path, plain, salt
 from flagtrail.ledger.proofs import ProofError
 
 DATA = {"environment": "Production", "state": {"flags": {
@@ -51,7 +51,7 @@ def test_partial_reveal_shows_only_what_was_asked():
 def test_wildcards_and_nothing():
     s = salt(DATA)
     shown = []
-    committed = commit(s, [("state", "flags", "*", "enabled")], shown)
+    committed = commit(s, [("state", "flags", ANY, "enabled")], shown)
     view, _ = open_view(committed, shown)
     assert view["state"]["flags"] == {"a": {"enabled": True}, "b": {"enabled": False}}
     view, redacted = open_view(committed, [])

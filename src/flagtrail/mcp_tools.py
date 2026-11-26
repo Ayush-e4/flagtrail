@@ -152,7 +152,8 @@ class Tools:
         try:
             if bundle.get("origin") != self.origin:
                 raise ProofError(f"attestation is for log {bundle.get('origin')!r}")
-            result = verify_attestation(bundle, *self.verifiers)
+            result = verify_attestation(bundle, *self.verifiers, expect={  # the question asked
+                "flag": flag, "environment": environment, "from": start, "to": end})
             witnessed, note = self._witnessed(bundle["checkpoint"])
         except (ProofError, ValueError, TrailAPIError, AttributeError, TypeError, KeyError) as exc:
             return {"verified": False, "reason": f"ATTESTATION REJECTED: {exc}"}

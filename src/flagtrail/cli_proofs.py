@@ -10,7 +10,14 @@ from typing import Any
 from . import attest as att
 from .cli_support import _config, _dump, _ledger, _origin, _trust
 from .config import Config
-from .ledger import ProofError, disclose, inclusion_bundle, verify_consistency_bundle, verify_inclusion_bundle
+from .ledger import (
+    ProofError,
+    canonicalize,
+    disclose,
+    inclusion_bundle,
+    verify_consistency_bundle,
+    verify_inclusion_bundle,
+)
 from .sanitize import oneline, term
 
 
@@ -39,7 +46,9 @@ def check(args: argparse.Namespace) -> int:
             old, new = verify_consistency_bundle(bundle, *keys)
             print(f"✓ the log at size {new} is an untouched extension of the log at size {old}")
         elif bundle.get("format") == att.FORMAT:
-            return _print_attestation(att.verify_attestation(bundle, *keys))
+            asked = {"flag": args.flag, "environment": args.env, "from": args.start, "to": args.end}
+            expect = {k: v for k, v in asked.items() if v is not None}
+            return _print_attestation(att.verify_attestation(bundle, *keys, expect=expect))
         else:
             entry = verify_inclusion_bundle(bundle, *keys)
             what = oneline(f"{entry['seq']} ({entry['kind']}, {entry['at']})", 200)
@@ -57,17 +66,16 @@ def check(args: argparse.Namespace) -> int:
 def _print_attestation(r: dict[str, Any]) -> int:
     env = r["environment"]
     name = oneline(f"{env.get('project')} / {env.get('name')} (id {env['id']})", 200)
-    c = r["covers"]
-    until = "the end of the signed log" if c["log_end"] else c["to"]
+    w = r["window"]
+    until = w["to"] or "the end of the signed log"
     print(f"✓ signed history of {oneline(r['flag'], 120)!s} in {name}")
-    print(f"  from {c['from']} until {until}, {r['entries_checked']} consecutive entries checked")
+    print(f"  from {w['from']} until {until}, {r['entries_checked']} consecutive entries checked")
     for p in r["timeline"]:
         if not p["disclosed"]:
             print(f"  #{p['seq']} {p['at'][:19]}  (not disclosed)")
             continue
-        shown = {k: p[k] for k in att.FIELDS if k in p}
-        extra = f"  [{p['withheld_fields']} field(s) withheld]" if p["withheld_fields"] else ""
-        print(f"  #{p['seq']} {p['at'][:19]}  {oneline(json.dumps(shown), 300)}{extra}")
+        extra = f"  [withheld: {', '.join(p['withheld'])}]" if p["withheld"] else ""
+        print(f"  #{p['seq']} {p['at'][:19]}  {oneline(canonicalize(p['state']).decode(), 300)}{extra}")
     if r["alerts_in_period"]:
         print(f"  ! {r['alerts_in_period']} alert(s) were raised in this period (contents "
               "withheld; ask the operator)")

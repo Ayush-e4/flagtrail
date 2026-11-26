@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 
 import { ATTESTATION_FORMAT, type AttestationResult, verifyAttestation } from "./attest.js";
 import { type ConsistencyResult, type InclusionResult, verifyBundle } from "./bundles.js";
+import { canonicalize, type JsonValue } from "./canonical.js";
 import { encodeHex } from "./encoding.js";
 import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
@@ -21,6 +22,7 @@ import { runWitness } from "./witness-cli.js";
 
 const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [--key <key> ...]
                         --origin <log origin> [--json]
+                        [--flag F --env E --from T [--to T]]   (attestations: the question asked)
 
 Verifies a flagtrail inclusion proof, consistency proof or attestation against
 one or more trusted verifier keys (name+keyid+base64key). Use "-" to read stdin.
@@ -31,6 +33,8 @@ interface Args {
   keys: string[];
   origin: string;
   json: boolean;
+  /** Attestations: the question asked (--flag, --env, --from, --to). */
+  expect: { flag?: string; environment?: string; from?: string; to?: string };
 }
 
 class UsageError extends Error {}
@@ -40,6 +44,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   const files: string[] = [];
   let origin: string | undefined;
   let json = false;
+  const expect: Args["expect"] = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
@@ -55,6 +60,10 @@ function parseArgs(argv: readonly string[]): Args | "help" {
     else if (flag === "--key" || flag === "-k") keys.push(value());
     else if (flag === "--origin") origin = value();
     else if (flag === "--json") json = true;
+    else if (flag === "--flag") expect.flag = value();
+    else if (flag === "--env") expect.environment = value();
+    else if (flag === "--from") expect.from = value();
+    else if (flag === "--to") expect.to = value();
     else if (flag.startsWith("-") && flag !== "-") throw new UsageError(`unknown option ${flag}`);
     else files.push(arg);
   }
@@ -62,7 +71,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   if (keys.length === 0) throw new UsageError("at least one --key is required");
   origin ??= process.env["FLAGTRAIL_ORIGIN"] || undefined;
   if (!origin) throw new UsageError("--origin (or FLAGTRAIL_ORIGIN) is required: name the log you expect");
-  return { file: files[0] as string, keys, json, origin };
+  return { file: files[0] as string, keys, json, origin, expect };
 }
 
 const signers = (keys: readonly VerifierKey[]): string =>
@@ -98,12 +107,12 @@ function describeAttestation(r: AttestationResult): string[] {
   const env = `${JSON.stringify(r.environment.project)} / ${JSON.stringify(r.environment.name)} (id ${JSON.stringify(r.environment.id)})`;
   return [
     `✓ signed history of ${JSON.stringify(r.flag)} in ${env}`,
-    `  from ${r.covers.from} until ${r.covers.logEnd ? "the end of the signed log" : r.covers.to}, `
+    `  from ${r.window.from} until ${r.window.to ?? "the end of the signed log"}, `
       + `${r.entriesChecked} consecutive entries checked`,
     ...r.timeline.map((p) => {
-      const { seq, at, disclosed, withheld_fields: hidden, ...shown } = p;
-      if (!disclosed) return `  #${seq} ${at.slice(0, 19)}  (not disclosed)`;
-      return `  #${seq} ${at.slice(0, 19)}  ${JSON.stringify(shown)}${hidden ? `  [${String(hidden)} field(s) withheld]` : ""}`;
+      if (!p.disclosed) return `  #${p.seq} ${p.at.slice(0, 19)}  (not disclosed)`;
+      const held = p.withheld?.length ? `  [withheld: ${p.withheld.join(", ")}]` : "";
+      return `  #${p.seq} ${p.at.slice(0, 19)}  ${canonicalize(p.state as JsonValue)}${held}`;
     }),
     ...(r.alertsInPeriod ? [`  ! ${r.alertsInPeriod} alert(s) were raised in this period (contents withheld; ask the operator)`] : []),
     ...r.problems.map((p) => `✗ ${JSON.stringify(p).slice(1, -1)}`),
@@ -137,7 +146,7 @@ function main(argv: readonly string[]): number {
   }
   try {
     if (isAttestation(text)) {
-      const r = verifyAttestation(text, args.keys, { origin: args.origin });
+      const r = verifyAttestation(text, args.keys, { origin: args.origin, expect: args.expect });
       console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "attestation", ...r }) : describeAttestation(r).join("\n"));
       return r.complete ? 0 : 1;
     }

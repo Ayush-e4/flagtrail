@@ -178,22 +178,27 @@ overrides. Instead:
 
 ```sh
 flagtrail attest Production payments_kill_switch --from 2026-11-26T01:00Z --to 2026-11-26T03:00Z -o proof.json
-npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flagtrail.example.com/prod
+npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flagtrail.example.com/prod \
+    --flag payments_kill_switch --env Production --from 2026-11-26T01:00Z --to 2026-11-26T03:00Z
 #  ✓ signed history of "payments_kill_switch" in "Shop" / "Production" (id 7)
-#    #812 2026-11-26T00:41:07  {"enabled":true,"value":null,"type":"STANDARD"}  [1 field(s) withheld]
-#    #840 2026-11-26T02:13:55  {"enabled":false,"value":null,"type":"STANDARD"}  [1 field(s) withheld]
+#    from 2026-11-26T01:00:00.000000Z until 2026-11-26T03:00:00.000000Z, 41 consecutive entries checked
+#    #812 2026-11-26T00:41:07  {"enabled":true,"type":"STANDARD","value":null}  [withheld: identity_overrides]
+#    #840 2026-11-26T02:13:55  {"enabled":false,"type":"STANDARD","value":null}  [withheld: identity_overrides]
 #  ✓ complete: no change to this flag in that period was left out
 ```
 
 Every entry is stored as a commitment: each field is a salted SHA-256
 digest (format v2, [docs/SPEC.md](docs/SPEC.md)). The proof includes every
 entry in the period, each with its own inclusion proof, so the auditor knows
-nothing was left out. But it opens only this flag's `enabled`, `value` and
-`type` in this environment's snapshots, and which environment every other
-snapshot belongs to. Other flags, other environments' names, actors, audit
-messages and overrides stay as digests. Add `--segments` or `--identities` to
-disclose overrides as well. A forged value, a missing entry or a withheld
-change makes the check fail or report the result as incomplete.
+nothing was left out. It opens only this flag in this environment's snapshots:
+every field of it, checked against the list of field names committed in each
+snapshot, so a hidden rollout weight or variant can't pass as complete. For
+every other snapshot it opens only which environment it belongs to. Other
+flags, other environments' names, actors, audit messages and overrides stay as
+digests. Add `--segments` or `--identities` to disclose overrides as well. A
+forged value, a missing entry or a withheld change makes the check fail or
+report the result as incomplete. `--flag`, `--env`, `--from` and `--to` make
+the verifier refuse a valid proof that answers a different question.
 
 `flagtrail prove <seq> --reveal state.flags.checkout.enabled` does the same for
 a single entry. This is selective disclosure with salted hash commitments, not

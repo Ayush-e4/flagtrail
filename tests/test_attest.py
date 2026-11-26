@@ -39,9 +39,9 @@ def test_timeline_is_complete_and_private(runtime, window):
         assert secret not in text, secret
     r = verify_attestation(bundle, *keys)
     assert r["complete"], r["problems"]
-    assert [p["enabled"] for p in r["timeline"]] == [True, False, True]
+    assert [p["state"]["enabled"] for p in r["timeline"]] == [True, False, True]
     assert r["environment"]["name"] == "Production" and r["covers"]["log_end"]
-    assert all(p["withheld_fields"] == 1 for p in r["timeline"])  # the identity overrides
+    assert all(p["withheld"] == ["identity_overrides"] for p in r["timeline"])
     assert r["alerts_in_period"] >= 2  # the toggles were silent changes; contents stay hidden
 
 
@@ -49,8 +49,8 @@ def test_overrides_only_when_asked(runtime, window):
     start, keys = window
     bundle = attestation(runtime.ledger, "Production", "checkout_v2", start, identities=True)
     r = verify_attestation(bundle, *keys)
-    assert "alice@example.com" in r["timeline"][0]["identity_overrides"]
-    assert r["timeline"][0]["withheld_fields"] == 0
+    assert "alice@example.com" in r["timeline"][0]["state"]["identity_overrides"]
+    assert r["timeline"][0]["withheld"] == []
 
 
 def _resign(bundle):
@@ -134,7 +134,7 @@ def test_api_and_cli(runtime, window, tmp_path, capsys, monkeypatch):
     capsys.readouterr()
     assert cli(["check", str(out), "--key", keys[0].encode()]) == 0
     text = capsys.readouterr().out
-    assert "complete" in text and "1 field(s) withheld" in text
+    assert "complete" in text and "withheld: identity_overrides" in text
     monkeypatch.setenv("FLAGTRAIL_DATA_DIR", str(runtime.config.data_dir))
     monkeypatch.setenv("FLAGTRAIL_TRUSTED_KEYS", keys[0].encode())
     runtime.ledger.store.close()

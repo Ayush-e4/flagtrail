@@ -37,7 +37,8 @@ serves, in an append-only log that can't be changed without detection.
 | Runs **a hostile Flagsmith** | redirect or paginate the API token to another host | refused: the token only goes to the exact configured origin, and redirects are never followed |
 | | send huge, endless or malformed responses | response, page and type limits |
 | Receives **a proof or attestation** from you | read other flags, environments, actors or customers in it | only what you disclose is readable; everything else is salted SHA-256 digests (format v2) |
-| | hide or alter a change in an attestation they forward | fails: every entry is proven, consecutive and against one signed checkpoint; a withheld flag makes it incomplete |
+| | hide or alter a change in an attestation they forward | fails: every entry is proven, consecutive and against one signed checkpoint; a withheld flag, or any hidden part of one of its fields, makes it incomplete |
+| | answer your question with a valid attestation about another flag, environment or period | refused when you verify with `--flag --env --from --to` (`expect` in the libraries); the MCP tool always does |
 | Puts **attacker-controlled text** in flag names or audit messages | inject terminal escapes, fake log lines, Slack pings or links | escaped everywhere it is shown |
 
 The signing key is the root of trust. Verification never trusts anything that

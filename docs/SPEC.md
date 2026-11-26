@@ -44,7 +44,8 @@ payload. Each object member and array element is replaced by the digest of a
   disclosures of every member above it.
 * The writer keeps the salted payload beside the entry (not hashed), so it can
   recompute any disclosure. The audit recommits it and compares the result with
-  the body; a mismatch is `ENTRY_MODIFIED`.
+  the body; a mismatch is `ENTRY_MODIFIED`. A salted object that names the same
+  key twice can't be committed, so it is reported the same way.
 
 **What stays visible:** `v`, `seq`, `at` and `kind`, plus the number of members of
 each revealed object and the length of each revealed array. Hidden members are
@@ -137,25 +138,46 @@ One flag's served history over a period, without revealing anything else.
 
 The entries are consecutive and all v2. The first is a `flagsmith.snapshot` of
 the environment, the last before `window.from`. They run to the first entry
-after `window.to`, or to the end of the signed log. Snapshots of the
-environment disclose `environment`, `environment_id`, `project` and the flag's
-`enabled`, `value`, `type` and `variants`, plus `segment_overrides` and
-`identity_overrides` only if asked. Other snapshots disclose only
-`environment_id`.
+after `window.to`, or to the end of the signed log when `to` is null. Both
+times are in the trail's format (`YYYY-MM-DDTHH:MM:SS.ffffffZ`), `from` is
+required, `to` must be present (a time or null), and `to >= from`.
 
-To verify it: check each entry as an inclusion bundle against the one
-checkpoint and require consecutive indices. Then walk the snapshots of the
-environment to build the flag's timeline, keeping a point only when the
-disclosed state (compared as canonical JSON) differs from the previous one. The
+Every v2 snapshot records `fields`: for each flag, the sorted names of its
+fields. Snapshots of the environment disclose `environment`, `environment_id`,
+`project`, `fields.<flag>`, and every field of the flag in full, except
+`segment_overrides` and `identity_overrides`, which are disclosed only if asked.
+Other snapshots disclose only `environment_id`.
+
+To verify it, check each entry as an inclusion bundle against the one
+checkpoint and require consecutive indices. These are **rejected** outright:
+
+* a window that is missing or malformed;
+* a first entry that is not a snapshot of the environment, or that doesn't
+  disclose its environment's id, name and project.
+
+Then walk the snapshots of the environment. Each yields a point
+`{seq, at, disclosed, state, withheld}`, where `state` is the flag's disclosed
+fields and `withheld` the override groups left hidden. A point is kept only
+when it differs from the previous one (compared as canonical JSON). The
 attestation is **complete** only if all of these hold:
 
 * every snapshot discloses its environment;
-* every snapshot of this environment discloses the flag with `enabled` and `value`;
+* every snapshot of this environment discloses the flag and its `fields` list;
+* every field the list names is disclosed in full, override groups aside:
+  nothing under a disclosed field is hidden, and no field outside the list
+  appears;
 * timestamps never go backwards;
-* the entries cover the window.
+* the entries reach back to `window.from`, and forward past `window.to`, or to
+  the end of the signed log when `to` is null.
 
-Anything short of that is reported, not ignored. Verifiers also count the `flagtrail.alert`
-entries in the period; their contents stay hidden.
+Anything short of that is reported, not ignored. Verifiers also count the
+`flagtrail.alert` entries in the period; their contents stay hidden.
+
+**Bind the answer to your question.** A valid attestation about another flag,
+environment or period is still valid. Verifiers take what you asked (`expect`:
+flag, environment by id, name or `Project/Name`, `from`, `to`) and refuse any
+bundle that answers something else. `from` and `to` are normalised to the
+trail's format first, so pass the same times you asked the operator for.
 
 ### Consistency: `flagtrail-consistency-v1`
 

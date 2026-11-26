@@ -60,6 +60,7 @@ test("attestation: same timeline as Python", () => {
   assert.equal(r.entriesChecked, py.entries_checked);
   assert.equal(r.signedSize, py.signed_size);
   assert.equal(r.alertsInPeriod, py.alerts_in_period);
+  assert.deepEqual(r.window, py.window);
 });
 
 test("attestation: gaps, withholding and swaps are caught as Python catches them", () => {
@@ -72,6 +73,13 @@ test("attestation: gaps, withholding and swaps are caught as Python catches them
   }
   assert.throws(() => ft.verifyAttestation({ ...v2.attestation.bundle, entries: [] }, KEY), proofError("ATTESTATION_REJECTED"));
   assert.throws(() => ft.verifyAttestation(v2.attestation.bundle, KEY, { origin: "other/log" }), proofError("ORIGIN_MISMATCH"));
+  const w = v2.attestation.result.window;
+  const ok = { flag: "kill", environment: "Shop/Production", from: w.from, to: w.to };
+  assert.equal(ft.verifyAttestation(v2.attestation.bundle, KEY, { expect: ok }).complete, true);
+  assert.equal(ft.verifyAttestation(v2.attestation.bundle, KEY, { expect: { ...ok, environment: "2", from: "2026-11-26T00:00:01Z" } }).complete, true);
+  for (const wrong of [{ flag: "other" }, { environment: "Development" }, { from: "2026-11-26T00:00:00Z" }, { to: null }]) {
+    assert.throws(() => ft.verifyAttestation(v2.attestation.bundle, KEY, { expect: { ...ok, ...wrong } }), proofError("ATTESTATION_REJECTED"), JSON.stringify(wrong));
+  }
 });
 
 const dir = mkdtempSync(join(tmpdir(), "flagtrail-v2-"));
@@ -88,10 +96,11 @@ test("cli: attestations and partial proofs", () => {
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /signed history of "kill"/);
   assert.match(ok.stdout, /✓ complete/);
+  assert.match(ok.stdout, /withheld: identity_overrides/);
   const withheld = run(v2.broken_attestations.find((b) => b.name === "withheld").bundle);
   assert.equal(withheld.status, 1);
   assert.match(withheld.stdout, /INCOMPLETE/);
   const partial = run(v2.inclusion[1].bundle);
   assert.equal(partial.status, 0, partial.stderr);
-  assert.match(partial.stdout, /withheld: {3}2 field\(s\) of state\.flags\.kill/);
+  assert.match(partial.stdout, /withheld: {3}3 field\(s\) of state\.flags\.kill/);
 });

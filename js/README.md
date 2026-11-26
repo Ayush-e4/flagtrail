@@ -32,7 +32,9 @@ npx flagtrail-verify proof.json --key 'flagtrail.local+75e5a6ba+AQOhB7/...'
 
 Pass `--key` more than once to trust several keys, `--origin <origin>` to pin
 the log, `--json` for machine-readable output, and `-` to read the bundle
-from stdin. Exit code 0 means valid, 1 invalid, 2 a usage or I/O error.
+from stdin. For an attestation, also pass what you asked for (`--flag`, `--env`,
+`--from`, `--to`) so a valid proof of something else is refused; an incomplete
+attestation exits 1. Exit code 0 means valid, 1 invalid, 2 a usage or I/O error.
 
 ### Witnessing a running flagtrail
 
@@ -100,9 +102,13 @@ an array, each either a key string or a parsed `VerifierKey`.
 - `verifyConsistencyBundle(bundle, keys, { origin? })` returns
   `{ kind, origin, oldSize, newSize, old, new }`
 - `verifyBundle(bundle, keys, { origin? })` picks one of the above by `format`
-- `verifyAttestation(bundle, keys, { origin? })` checks a `flagtrail attest`
-  bundle and returns `{ flag, environment, covers, timeline, complete, problems,
-  alertsInPeriod, ... }`. Trust the timeline as whole only when `complete` is true
+- `verifyAttestation(bundle, keys, { origin?, expect? })` checks a `flagtrail attest`
+  bundle and returns `{ flag, environment, window, covers, timeline, complete,
+  problems, alertsInPeriod, ... }`. Each timeline point is `{ seq, at, disclosed,
+  state, withheld }`. Pass `expect: { flag, environment, from, to }` (what you
+  asked for) so a valid bundle about something else is refused. Trust the
+  timeline as whole only when `complete` is true. `trailTime(iso)` normalises a
+  time to the trail's format
 - `openView(committed, disclosures)` is the selective-disclosure check on its
   own; it returns `{ view, redacted }`
 

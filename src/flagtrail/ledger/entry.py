@@ -34,18 +34,19 @@ class Entry:
 
     @classmethod
     def from_body(cls, body: bytes, salted: bytes | None = None) -> Entry:
-        """Raises ValueError if the row can't be read (the audit says why)."""
-        obj = json.loads(body)
-        if obj.get("v") != 2:
-            return cls(obj["seq"], obj["at"], obj["kind"], obj["data"], body, leaf_hash(body))
-        if not salted:
-            raise ValueError(f"entry {obj.get('seq')!r} has lost its disclosures")
-        tree = json.loads(salted)
+        """Raises ValueError, and only ValueError, if the row can't be read (the audit
+        says why): a damaged row must never take down whatever is reading it."""
         try:
+            obj = json.loads(body)
+            if obj.get("v") != 2:
+                return cls(obj["seq"], obj["at"], obj["kind"], obj["data"], body, leaf_hash(body))
+            if not salted:
+                raise ValueError("its readable data was deleted")
+            tree = json.loads(salted)
             data = disclose.plain(tree)
-        except (KeyError, IndexError, TypeError, AttributeError) as exc:
-            raise ValueError(f"entry {obj.get('seq')!r} has unreadable disclosures") from exc
-        return cls(obj["seq"], obj["at"], obj["kind"], data, body, leaf_hash(body), tree)
+            return cls(obj["seq"], obj["at"], obj["kind"], data, body, leaf_hash(body), tree)
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError) as exc:
+            raise ValueError(f"unreadable entry: {type(exc).__name__}: {exc}"[:300]) from None
 
     @classmethod
     def from_row(cls, row: Row) -> Entry:

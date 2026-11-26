@@ -52,7 +52,9 @@ export { openView, disclosureDigest, SALT_BYTES, type Redaction } from "./disclo
 export {
   ATTESTATION_FORMAT,
   MAX_ATTESTED_ENTRIES,
+  trailTime,
   verifyAttestation,
+  type AttestationExpectation,
   type AttestationResult,
   type TimelinePoint,
 } from "./attest.js";

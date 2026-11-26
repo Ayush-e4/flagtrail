@@ -103,6 +103,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("file")
     s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
+    for opt, dest, what in (("--flag", "flag", "flag"), ("--env", "env", "environment"),
+                            ("--from", "start", "start time"), ("--to", "end", "end time")):
+        s.add_argument(opt, dest=dest, help=f"attestations: refuse one for any other {what}")
     s.set_defaults(fn=proofs.check)
 
     s = sub.add_parser("export", help="write an evidence pack for auditors")

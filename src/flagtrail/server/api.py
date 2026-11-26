@@ -77,6 +77,8 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
             bundle = inclusion_bundle(rt.ledger, seq, paths)
         except ProofError as exc:
             raise HTTPException(404, str(exc)) from exc
+        except ValueError:  # Entry.from_row: the row is damaged
+            raise HTTPException(409, "entry is corrupt; run a verification") from None
         return JSONResponse(bundle, headers={
             "Content-Disposition": f'attachment; filename="flagtrail-proof-{int(seq)}.json"'})
 
