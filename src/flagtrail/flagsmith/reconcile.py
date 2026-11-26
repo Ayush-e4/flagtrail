@@ -13,6 +13,11 @@ ever runs SELECTs and never writes to Flagsmith.
 
     CREATE ROLE flagtrail_ro LOGIN PASSWORD '...';
     GRANT SELECT ON audit_auditlog TO flagtrail_ro;
+    -- strict mode (FLAGTRAIL_ROW_WATCH=1) also reads row versions of the flag tables:
+    GRANT SELECT ON features_featurestate, features_featurestatevalue,
+        features_featuresegment, multivariate_multivariatefeaturestatevalue,
+        environments_environment, features_feature, segments_segment,
+        segments_segmentrule, segments_condition TO flagtrail_ro;
 """
 
 from __future__ import annotations

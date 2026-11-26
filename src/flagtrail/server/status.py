@@ -31,6 +31,7 @@ def status(rt: Runtime) -> dict[str, Any]:
         "pending_suspects": len(rt.recorder.suspects),
         "pending_corroboration": len(rt.recorder.claims),
         "corroboration": rt.recorder.corroborator is not None,
+        "row_watch": rt.watcher.row_watch is not None,
         "last_error": rt.watcher.last_error,
         "demo": rt.config.demo,
         "posture": posture.as_dicts(rt.posture),

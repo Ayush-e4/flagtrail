@@ -14,6 +14,7 @@ from .flagsmith.reconcile import PostgresAuditSource
 from .ledger import Anchor, Finding, Report, Verifier, audit
 from .reconciler import Reconciler
 from .recorder import Recorder
+from .row_watch import RowWatch
 
 log = logging.getLogger("flagtrail.watcher")
 
@@ -25,6 +26,7 @@ class Schedule:
     verify: float = 10.0      # full self-audit against every anchor
     reconcile: float = 15.0   # compare against Flagsmith's audit table
     heartbeat: float = 600.0  # prove the recorder was alive
+    rows: float = 2.0         # strict mode: row-version fingerprints
 
 
 class Watcher:
@@ -39,6 +41,7 @@ class Watcher:
         self.audit_source = audit_source
         self.report: Report | None = None
         self.reconciler: Reconciler | None = None
+        self.row_watch: RowWatch | None = None
         self.last_error: str | None = None
         self.sealing_blocked = False
         self._stop = threading.Event()
@@ -77,6 +80,7 @@ class Watcher:
             ("poll", s.poll, self.recorder.snapshot_all),
             ("suspects", 1.0, self.recorder.flush_suspects),
             ("reconcile", s.reconcile, self.reconcile),
+            ("rows", s.rows, self.watch_rows),
             ("heartbeat", s.heartbeat, self.heartbeat),
             ("verify", s.verify, self.verify),  # verify first: never seal unverified state
             ("seal", s.seal, self.seal),
@@ -143,6 +147,11 @@ class Watcher:
                 "TRAIL_TAMPERED", "critical", "flagtrail detected tampering with its own records",
                 worst.message, seq=worst.seq if worst.seq is not None else worst.first))
         return report
+
+    def watch_rows(self) -> None:
+        if self.row_watch is not None:
+            self.row_watch.poll()
+            self.row_watch.judge()
 
     def reconcile(self) -> None:
         if self.audit_source is None:

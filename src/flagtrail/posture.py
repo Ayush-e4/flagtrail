@@ -67,6 +67,10 @@ def check(cfg: Config) -> list[Issue]:
             "are trusted on their signature alone. Flagsmith keeps the webhook secret in its "
             "database, so anyone with database access can forge one. Give flagtrail a read-only "
             "role on audit_auditlog to corroborate every reported change.")
+    elif not cfg.row_watch:
+        add("ROW_WATCH_OFF", "low", "strict mode is off: a flag changed directly in the database "
+            "and changed back within one poll interval goes unnoticed. Set FLAGTRAIL_ROW_WATCH=1 "
+            "(read-only, see the grants in the docs).")
     if cfg.demo:
         add("DEMO_MODE", "low", "the attack gallery is enabled (FLAGTRAIL_DEMO=1)")
     if cfg.data_dir.exists() and cfg.data_dir.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):

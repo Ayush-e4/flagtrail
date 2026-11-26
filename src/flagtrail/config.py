@@ -43,6 +43,8 @@ class Config:
     trusted_keys: list[str] = field(default_factory=list)
     poll_seconds: float = 5.0
     verify_seconds: float = 10.0
+    row_watch: bool = False           # strict mode: catch unaudited writes (needs DB URL)
+    row_watch_seconds: float = 2.0
     demo: bool = False
     host: str = "127.0.0.1"  # the Docker image sets 0.0.0.0 explicitly
     port: int = 8080
@@ -71,6 +73,8 @@ class Config:
             trusted_keys=_split(_env("TRUSTED_KEYS")),
             poll_seconds=_float("POLL_SECONDS", 5.0),
             verify_seconds=_float("VERIFY_SECONDS", 10.0),
+            row_watch=_env("ROW_WATCH") == "1",
+            row_watch_seconds=_float("ROW_WATCH_SECONDS", 2.0),
             demo=_env("DEMO") == "1",
             host=_env("HOST", "127.0.0.1") or "127.0.0.1",
             port=int(_env("PORT", "8080") or 8080),

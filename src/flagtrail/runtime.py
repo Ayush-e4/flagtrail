@@ -76,6 +76,8 @@ class Runtime:
     def build(cls, cfg: Config) -> Runtime:
         if not cfg.origin:
             raise ValueError("FLAGTRAIL_ORIGIN is required (`flagtrail init` printed it)")
+        if cfg.row_watch and not cfg.flagsmith_database_url:
+            raise ValueError("FLAGTRAIL_ROW_WATCH=1 needs FLAGTRAIL_FLAGSMITH_DATABASE_URL")
         os.umask(0o077)  # trail.db, WAL files and anchors readable by this user only
         if not cfg.db_path.exists():
             raise FileNotFoundError(f"no trail at {cfg.db_path}; run `flagtrail init` first")
@@ -92,8 +94,15 @@ class Runtime:
         source = PostgresAuditSource(cfg.flagsmith_database_url) if cfg.flagsmith_database_url else None
         recorder = Recorder(ledger, client, webhook_secret=cfg.webhook_secret, alerter=alerter,
                             corroborator=Corroborator(source) if source else None)
-        schedule = Schedule(poll=cfg.poll_seconds, verify=cfg.verify_seconds)
+        schedule = Schedule(poll=cfg.poll_seconds, verify=cfg.verify_seconds,
+                            rows=cfg.row_watch_seconds)
         watcher = Watcher(recorder, verifiers, anchors, schedule, source)
+        if cfg.row_watch and source is not None and cfg.flagsmith_database_url:
+            from .flagsmith.rows import PostgresRowSource
+            from .row_watch import RowWatch
+
+            watcher.row_watch = RowWatch(PostgresRowSource(cfg.flagsmith_database_url), source,
+                                         recorder)
         issues = posture.check(cfg)
         for issue in issues:
             log.warning("security posture [%s] %s: %s", issue.severity, issue.code, issue.message)
