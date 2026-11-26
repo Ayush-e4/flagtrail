@@ -221,3 +221,28 @@ def test_experiment_event_explains_nothing_else(runtime):
     from flagtrail.flagsmith.scope import covered
     assert not covered([{"path": "flags.checkout_v2.enabled"}], {"@experiment:7"})
     assert not covered([{"path": "segments.beta_users"}], {"@experiment:7"})
+
+
+def test_a_new_segment_is_corroborated_in_every_environment(runtime):
+    """Live regression: a segment belongs to the project, so creating one changes every
+    environment's state, and Flagsmith writes one audit record (no environment) for it.
+    That record must back the change in each environment, not only the first."""
+    rows = [audit_row(40, "New Segment created: vip", env=None, kind="SEGMENT")]
+    runtime.recorder.corroborator = Corroborator(FakeAuditSource(rows))
+    rec = runtime.recorder
+    rec.snapshot_all()
+    for key in ("dev-key", "prod-key"):
+        runtime.fake.docs[key]["project"]["segments"].append(
+            {"id": 77, "name": "vip", "rules": [], "feature_states": []})
+    hook = _audit_event("New Segment created: vip", "SEGMENT")(True)
+    hook["data"]["environment"] = None
+    rec.ingest_webhook(*signed(hook))
+    changed = rec.snapshot_all()
+    assert len(changed) == 2  # both environments saw it
+    assert [a.data["code"] for a in rec.flush_suspects(LATER)] == []
+    # but it still backs only one change per environment: a forged repeat doesn't pass
+    runtime.fake.docs["prod-key"]["project"]["segments"][-1]["rules"] = [
+        {"type": "ALL", "rules": [], "conditions": []}]
+    rec.ingest_webhook(*signed({**hook, "data": {**hook["data"], "id": 901}}))
+    rec.snapshot_all()
+    assert [a.data["code"] for a in rec.flush_suspects(LATER)] == ["UNCORROBORATED_CHANGE"]

@@ -30,24 +30,28 @@ class Corroborator:
     def __init__(self, source: Any, slack_seconds: float = 30.0) -> None:
         self.source = source
         self.slack = slack_seconds  # clock skew between flagtrail and Flagsmith's database
-        self.used: set[int] = set()  # each audit record backs at most one claimed change
+        # each audit record backs at most one claimed change, or for a project-wide one
+        # (a segment, a new flag) one in each environment, since it changes them all
+        self.used: set[int | tuple[int, int]] = set()
 
     def confirmed(self, env: Environment, since: float, needed: set[str]) -> set[str]:
         """Scopes in ``needed`` that unused audit records show changing in ``env``."""
         start = datetime.fromtimestamp(since - self.slack, timezone.utc)
         out: set[str] = set()
         for r in self.source.rows_since(start):
-            if r.id in self.used:
-                continue
             s = scope({"log": r.log, "object_type": r.object_type, "object_id": r.object_id})
-            if r.environment_id is None or (s and project_wide(s)):
+            wide = r.environment_id is None or bool(s and project_wide(s))
+            mark: int | tuple[int, int] = (r.id, env.id) if wide else r.id
+            if mark in self.used:
+                continue
+            if wide:
                 if r.project_id != env.project_id:
                     continue
             elif r.environment_id != env.id:
                 continue
             if s in needed and s not in out:
                 out.add(s)
-                self.used.add(r.id)
+                self.used.add(mark)
         return out
 
 

@@ -121,7 +121,7 @@ def seed_pricing(token: str, pid: int, env: dict[str, Any]) -> None:
                              f"projects/{pid}/features/", "new_pricing",
                              {"default_enabled": False, "type": "STANDARD"})
     rules = {"enterprise": {"operator": "EQUAL", "property": "plan", "value": "enterprise"},
-             "pricing_rollout": {"operator": "PERCENTAGE_SPLIT", "value": "20"}}
+             "pricing_rollout": {"operator": "PERCENTAGE_SPLIT", "property": None, "value": "20"}}
     done = {fs["segment"] for fs in results(call(
         "GET", f"features/feature-segments/?environment={env['id']}&feature={feature['id']}",
         token=token))}
@@ -133,8 +133,9 @@ def seed_pricing(token: str, pid: int, env: dict[str, Any]) -> None:
                                   "conditions": []}]})
         if seg["id"] not in done:
             call("POST", f"environments/{env['api_key']}/features/{feature['id']}/"
-                 "create-segment-override/", {"feature_segment": {"segment": seg["id"]},
-                                              "enabled": True}, token=token)
+                 "create-segment-override/", {"feature_segment": {"segment": seg["id"]}, "enabled": True,
+                                              "feature_state_value": {"type": "unicode"}},
+                 token=token)
     base = f"environments/{env['api_key']}/identities/"
     found = [i for i in results(call("GET", f"{base}?q=customer-777", token=token))
              if i["identifier"] == "customer-777"]
