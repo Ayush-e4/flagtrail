@@ -1,0 +1,136 @@
+# Security
+
+flagtrail is a security tool, so this document says plainly what it protects
+against, what it does not, and how to deploy it so the guarantees hold.
+
+## Reporting a vulnerability
+
+Please report vulnerabilities privately using GitHub's **Report a
+vulnerability** button on this repository's Security tab. Do not open a public
+issue. We will acknowledge the report, keep you updated, and agree on a fix
+and disclosure timeline with you.
+
+## What flagtrail is for
+
+Self-hosted Flagsmith keeps its audit log in an ordinary database table. Anyone
+with database access (a DBA, a leaked credential, a compromised host) can
+change flags without leaving a trace, or edit the audit log afterwards.
+flagtrail records every flag change, and what every environment actually
+serves, in an append-only log that can't be changed without detection.
+
+## Threat model
+
+| Attacker | Can they… | What flagtrail does |
+|---|---|---|
+| Writes to **Flagsmith's database** | flip a flag in SQL | `SILENT_CHANGE`: the served state changed, Flagsmith reported nothing |
+| | flip it and flip it back between polls | `HIDDEN_WRITE` in strict mode (`FLAGTRAIL_ROW_WATCH=1`) |
+| | edit, delete or back-date audit rows | `FLAGSMITH_AUDIT_EDITED` / `_DELETED`, and `FLAGSMITH_AUDIT_HISTORY_CHANGED` for rows from before install |
+| | read the webhook secret and forge signed webhooks | `UNCORROBORATED_CHANGE`: a webhook claims a change, but Flagsmith's audit table has no record of it |
+| On the network | replay a captured webhook | duplicates are ignored, stale or future-dated events explain nothing (`STALE_WEBHOOK`) |
+| Writes to **flagtrail's database** | edit, delete, reorder or back-date entries | `ENTRY_MODIFIED` / `_DELETED` / `_REORDERED` / `_BACKDATED` |
+| | rewrite all history with valid hashes | `HISTORY_REWRITTEN`: the signed checkpoints no longer match |
+| | restore an old backup | `LOG_ROLLED_BACK` |
+| | rename the log to dodge its checkpoints | `ORIGIN_CHANGED` / `ORIGIN_MISMATCH` |
+| | plant junk to crash the verifier | fails closed: junk is `CHECKPOINT_FORGED` or `ENTRY_MODIFIED`, a crash is `AUDIT_FAILED` |
+| Owns **the flagtrail host** (database, anchors on its disk) | rewrite everything consistently | caught by any anchor or witness out of their reach (see deployment) |
+| | swap the signing key | refuses to start: the key isn't one of `FLAGTRAIL_TRUSTED_KEYS` |
+| Runs **a hostile Flagsmith** | redirect or paginate the API token to another host | refused: the token only goes to the exact configured origin, and redirects are never followed |
+| | send huge, endless or malformed responses | response, page and type limits |
+| Puts **attacker-controlled text** in flag names or audit messages | inject terminal escapes, fake log lines, Slack pings or links | escaped everywhere it is shown |
+
+The signing key is the root of trust. Verification never trusts anything that
+comes from the system being verified: the log's name (origin) and the trusted
+keys are always pinned by whoever runs the check.
+
+## Deployment checklist
+
+1. **Create the trail on purpose:** run `flagtrail init --origin <name>`.
+   flagtrail never creates a key on its own, so a deleted key can't be quietly
+   replaced.
+2. **Keep the signing key off the trail's disk.** Point `FLAGTRAIL_KEY_FILE` at
+   a secret mount (Kubernetes secret, Vault agent, KMS-backed file). The
+   startup checks warn if it sits next to the data (`KEY_NEXT_TO_DATA`).
+3. **Pin trust everywhere you verify.** Set `FLAGTRAIL_ORIGIN` and
+   `FLAGTRAIL_TRUSTED_KEYS` on the recorder, in CI, and on auditors' machines.
+4. **Add at least one anchor the host owner can't rewrite.** For example an
+   object-locked bucket mount (`FLAGTRAIL_ANCHOR_DIRS`), a git remote with
+   protected branches (`FLAGTRAIL_GIT_ANCHOR` + `FLAGTRAIL_GIT_ANCHOR_PUSH=1`),
+   or a webhook witness (`FLAGTRAIL_WEBHOOK_ANCHOR`).
+5. **Let auditors verify independently**, from their own machine or a
+   scheduled CI job:
+
+   ```
+   flagtrail verify --anchor-git <anchor remote> --witness <their own file>
+   ```
+
+   The witness file remembers the last checkpoint they accepted, so even a
+   full, consistent rollback of the host is caught (`LOG_ROLLED_BACK`).
+6. **Give flagtrail a read-only role on Flagsmith's database.** It enables
+   corroboration and reconciliation, and optionally strict mode. The grants
+   are in `src/flagtrail/flagsmith/reconcile.py`. flagtrail only ever runs
+   SELECTs; the role should not be able to write.
+7. **Protect the API.**
+   - Set `FLAGTRAIL_API_TOKEN` (16+ characters). flagtrail refuses to listen
+     on a non-local address without one.
+   - Put TLS and rate limiting in a reverse proxy in front of it.
+   - Only `/webhooks/flagsmith` (signed), `/healthz` and the public signed
+     checkpoint need to be reachable without the token.
+8. **Use a strong webhook secret** (32+ random bytes) and rotate it if
+   Flagsmith's database may have been read. Flagsmith stores it in plaintext.
+9. **Leave demo mode off** in production (`FLAGTRAIL_DEMO`).
+
+`GET /api/status` lists the security posture. Each weak setting appears with a
+severity, so a weak deployment is never mistaken for a strong one.
+
+## Known limits
+
+These are deliberate trade-offs or open problems. They are listed so you can
+plan around them.
+
+- **The unsealed tail.** Entries are signed within seconds. Until then they
+  can be edited without a trace. If sealing stalls for more than 5 minutes,
+  `UNSEALED_TOO_LONG` is raised. On restart, entries that were never signed
+  are flagged (`UNSEALED_AT_STARTUP`).
+- **A stolen signing key** lets the thief sign a rewritten history. Anchors
+  and witnesses still expose any rewrite of history they already hold, but
+  not of entries added after the last checkpoint they saw. Keep the key in a
+  KMS or HSM.
+- **Strict mode is optional.** Without it, a flag flipped in the database and
+  flipped back within one poll interval (default 5 s) goes unnoticed. With
+  it, flagtrail knows a row was secretly written, but not the value it briefly
+  held. It starts from a fresh baseline after a restart.
+- **Corroboration checks the audit table, which a database writer can also
+  write.** Faking corroboration means inserting an audit record, which then
+  shows up in Flagsmith and in flagtrail's sealed copy.
+- **Pending verdicts live in memory.** A change is judged up to 20 s after it is
+  seen (to let late webhooks arrive). If flagtrail restarts in that window,
+  the change is still recorded and sealed, but it is not alerted on.
+- **Lost webhooks look like silent changes.** If Flagsmith fails to deliver a
+  webhook, the change raises `SILENT_CHANGE` (a false alarm, on the safe side),
+  and reconciliation records the missed audit record.
+- **Audit retention.** A legitimate job that deletes old Flagsmith audit
+  records triggers `FLAGSMITH_AUDIT_HISTORY_CHANGED`.
+- **Denial of service** against the webhook receiver is left to your proxy.
+  Unsigned requests are rejected cheaply, and every body is size-capped.
+
+## Alert reference
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `SILENT_CHANGE` | critical | served flags changed, and nothing reported it |
+| `UNCORROBORATED_CHANGE` | critical | a webhook reported a change that Flagsmith's audit table doesn't show |
+| `HIDDEN_WRITE` | critical | strict mode: a flag table row was written with no audit record |
+| `FLAGSMITH_AUDIT_EDITED` / `_DELETED` | critical | Flagsmith's audit table was changed after the fact |
+| `FLAGSMITH_AUDIT_HISTORY_CHANGED` | critical | audit history from before install changed |
+| `TRAIL_TAMPERED` | critical | flagtrail's own records failed verification |
+| `SEALING_BLOCKED` | critical | flagtrail stopped signing, because verification failed or the guard refused |
+| `FLAGSMITH_AUDIT_MISSED` | warning | an audit record never arrived by webhook; it has now been recorded |
+| `STALE_WEBHOOK` | warning | a signed webhook dated outside the window: a possible replay |
+| `ANCHOR_PUBLISH_FAILED` | warning | checkpoints aren't reaching an anchor |
+| `BULK_REWRITE` | warning | strict mode: most flag tables were rewritten at once (a restore or migration?) |
+| `UNSEALED_AT_STARTUP` | warning | entries left unsigned by the last shutdown |
+
+`flagtrail verify` findings (`ENTRY_*`, `HISTORY_REWRITTEN`, `LOG_ROLLED_BACK`,
+`CHECKPOINT_FORGED`, `SPLIT_VIEW`, `ORIGIN_*`, `ANCHOR_UNREADABLE`,
+`UNSEALED_TOO_LONG`, `AUDIT_FAILED`) are described in
+`src/flagtrail/ledger/audit.py`.
