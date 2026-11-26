@@ -8,8 +8,11 @@
 #      secrets/api-token         protects flagtrail's API: python -c 'import secrets; print(secrets.token_urlsafe(32))'
 #      secrets/database-url      postgresql://flagtrail_ro:...@db:5432/flagsmith (read-only, demo/grants.sql)
 #      touch secrets/trusted-keys   # filled in step 2
-#    Linux: the container runs as uid 10001, so once the files exist:
-#      chmod 600 secrets/*; sudo chown -R 10001:10001 secrets keys anchor
+#    Linux: the container runs as uid/gid 10001. Keep owning the files yourself and let
+#    the container in through its group (read-only for secrets; keys/ and anchor/ writable):
+#      sudo chgrp -R 10001 secrets keys anchor
+#      chmod 750 secrets; chmod 640 secrets/*; chmod 770 keys anchor
+#    (Tested on Linux with Docker 27. Docker Desktop on macOS needs none of this.)
 # 2. Create the trail once. Only this step mounts keys/ writable:
 #      KEYS_MODE=rw docker compose -f sidecar.compose.yaml run --rm \
 #        -e FLAGTRAIL_TRUSTED_KEYS_FILE= flagtrail init --origin flagtrail.example.com/prod
