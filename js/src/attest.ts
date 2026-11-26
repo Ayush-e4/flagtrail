@@ -13,6 +13,7 @@
 import { verifyInclusionBundle, INCLUSION_FORMAT, type VerifyOptions } from "./bundles.js";
 import { canonicalize, type JsonValue } from "./canonical.js";
 import type { Redaction } from "./disclose.js";
+import { bind } from "./attest-bind.js";
 import { asObject, fail } from "./fields.js";
 import type { VerifierInput } from "./note.js";
 
@@ -33,6 +34,8 @@ export interface TimelinePoint {
   readonly state?: Json;
   /** Override groups the attestation chose not to show. */
   readonly withheld?: readonly string[];
+  /** Override groups shown only as a count (experiment proofs). */
+  readonly counts?: Readonly<Record<string, number>>;
 }
 
 /** The question you asked. A bundle answering any other is refused. */
@@ -66,14 +69,7 @@ const reject = (message: string): never => fail("ATTESTATION_REJECTED", message)
 const own = (o: Json, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
 const q = (s: unknown): string => JSON.stringify(s);
-
-/** Any ISO 8601 time -> the trail's own format (microseconds, UTC). */
-export function trailTime(value: string): string {
-  if (TIME.test(value)) return value;
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) throw new TypeError(`not a usable ISO 8601 time: ${q(value.slice(0, 40))}`);
-  return new Date(ms).toISOString().replace("Z", "000Z");
-}
+export { trailTime } from "./attest-bind.js";
 
 /** Verify an attestation (object or JSON text). Returns the flag's timeline or throws ProofError. */
 export function verifyAttestation(
@@ -81,26 +77,21 @@ export function verifyAttestation(
   keys: VerifierInput | readonly VerifierInput[],
   options: VerifyOptions & { readonly expect?: AttestationExpectation } = {},
 ): AttestationResult {
-  const result = verify(asObject(bundle) as Json, keys, options);
+  const result = verify(asObject(bundle) as Json, keys, options, [], []);
   if (options.expect) bind(result, options.expect);
   return result;
 }
 
-function bind(r: AttestationResult, expect: AttestationExpectation): void {
-  const env = r.environment;
-  if (expect.flag !== undefined && expect.flag !== r.flag) {
-    reject(`this attestation is about flag ${q(r.flag)}, not ${q(expect.flag)}`);
-  }
-  const names = [String(env.id), String(env.name), `${String(env.project)}/${String(env.name)}`];
-  if (expect.environment !== undefined && !names.includes(expect.environment.trim())) {
-    reject(`this attestation is about ${String(env.project)}/${String(env.name)}, not ${expect.environment}`);
-  }
-  for (const key of ["from", "to"] as const) {
-    if (expect[key] === undefined) continue;
-    const want = expect[key] ? trailTime(expect[key] as string) : null;
-    if (want !== r.window[key]) reject(`this attestation covers ${key} ${String(r.window[key])}, not ${String(want)}`);
-  }
+/** The result plus every proven entry as disclosed. `counted` names override groups
+ * shown only as a count (experiment proofs). Mirrors open_attestation in Python. */
+export function openAttestation(bundle: unknown, keys: VerifierInput | readonly VerifierInput[],
+                                options: VerifyOptions, counted: readonly string[]
+): { result: AttestationResult; entries: ProvenEntry[] } {
+  const entries: ProvenEntry[] = [];
+  return { result: verify(asObject(bundle) as Json, keys, options, counted, entries), entries };
 }
+
+export interface ProvenEntry { readonly entry: Json; readonly redacted: readonly Redaction[] }
 
 function readWindow(b: Json): { from: string; to: string | null } {
   const w = b["window"];
@@ -112,7 +103,8 @@ function readWindow(b: Json): { from: string; to: string | null } {
   return { from: from as string, to: to as string | null };
 }
 
-function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options: VerifyOptions): AttestationResult {
+function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options: VerifyOptions,
+                counted: readonly string[], opened: ProvenEntry[]): AttestationResult {
   if (b["format"] !== ATTESTATION_FORMAT) fail("UNSUPPORTED_FORMAT", "not a flagtrail attestation");
   const { entries: items, flag, environment_id: envId } = b;
   if (!Array.isArray(items) || items.length < 1 || items.length > MAX_ATTESTED_ENTRIES) {
@@ -143,7 +135,8 @@ function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options
       problems.push(`entry ${e["seq"] as number} is dated before the entry preceding it`);
     }
     proven.push(e);
-    const p = point(e, r.redacted, n, flag as string, envId as JsonValue, problems);
+    opened.push({ entry: e, redacted: r.redacted });
+    const p = point(e, r.redacted, n, flag as string, envId as JsonValue, problems, counted);
     if (p && (timeline.length === 0 || stateOf(timeline[timeline.length - 1] as TimelinePoint) !== stateOf(p))) {
       timeline.push(p);
     }
@@ -169,7 +162,7 @@ function stateOf(p: TimelinePoint): string {
 }
 
 function point(e: Json, redacted: readonly Redaction[], n: number, flag: string, envId: JsonValue,
-               problems: string[]): TimelinePoint | null {
+               problems: string[], counted: readonly string[]): TimelinePoint | null {
   const seq = e["seq"] as number;
   const at = e["at"] as string;
   const data = e["data"];
@@ -209,11 +202,16 @@ function point(e: Json, redacted: readonly Redaction[], n: number, flag: string,
   if (Object.keys(f).some((k) => !(names as string[]).includes(k))) {
     problems.push(`snapshot ${seq} shows ${q(flag)} fields its field list doesn't name`);
   }
+  const counts: Record<string, number> = {};
+  for (const k of counted) if (isObj(f[k])) counts[k] = Object.keys(f[k] as Json).length;
   for (const r of redacted) {
     const p = r.path;
-    if (p.length > 3 && p[0] === "state" && p[1] === "flags" && p[2] === flag && typeof p[3] === "string" && own(f, p[3])) {
-      problems.push(`snapshot ${seq} withholds part of ${q(flag)}'s ${q(p[3])}`);
-    }
+    const k = p[3];
+    const mine = p.length > 3 && p[0] === "state" && p[1] === "flags" && p[2] === flag && typeof k === "string";
+    if (mine && p.length === 4 && own(counts, k as string)) counts[k as string] = (counts[k as string] ?? 0) + r.hidden;
+    else if (mine && own(f, k as string)) problems.push(`snapshot ${seq} withholds part of ${q(flag)}'s ${q(k)}`);
   }
-  return { seq, at, disclosed: true, state: f, withheld: withheld.sort() };
+  const shown: Json = Object.fromEntries(Object.entries(f).filter(([k]) => !own(counts, k)));
+  const pt = { seq, at, disclosed: true, state: shown, withheld: withheld.sort() };
+  return counted.length ? { ...pt, counts } : pt;
 }

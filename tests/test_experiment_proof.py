@@ -216,3 +216,20 @@ def test_the_cli_prints_what_went_wrong(runtime, capsys):
     assert print_experiment(run.verdict()) == 1
     out = capsys.readouterr().out
     assert "✗ NOT CLEAN" in out and "plan changed" in out
+
+
+def test_vectors_are_current(tmp_path):
+    """tests/vectors/experiment.json holds the TypeScript verifier to these verdicts: it
+    must match what this code generates (run scripts/gen_vectors.py after a change)."""
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "scripts"))
+    try:
+        from gen_vectors import deterministic_signer
+        from gen_vectors_exp import experiment_vectors
+    finally:
+        sys.path.pop(0)
+    fresh = json.loads(json.dumps(experiment_vectors(deterministic_signer(), tmp_path)))
+    assert fresh == json.loads((root / "tests" / "vectors" / "experiment.json").read_text())

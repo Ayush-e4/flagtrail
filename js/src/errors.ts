@@ -14,7 +14,8 @@ export type ErrorCode =
   | "INCLUSION_FAILED"
   | "CONSISTENCY_FAILED"
   | "DISCLOSURE_REJECTED"
-  | "ATTESTATION_REJECTED";
+  | "ATTESTATION_REJECTED"
+  | "EXPERIMENT_REJECTED";
 
 export class FlagtrailError extends Error {
   readonly code: ErrorCode;

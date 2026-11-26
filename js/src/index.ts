@@ -58,6 +58,14 @@ export {
   type AttestationResult,
   type TimelinePoint,
 } from "./attest.js";
+export {
+  EXPERIMENT_FORMAT,
+  verifyExperiment,
+  type ExperimentEvent,
+  type ExperimentExpectation,
+  type ExperimentResult,
+  type Served,
+} from "./experiment.js";
 export { witnessCheckpoint, type WitnessCode, type WitnessInput, type WitnessResult } from "./witness.js";
 export { decodeBase64, decodeHex, encodeBase64, encodeHex } from "./encoding.js";
 export { CanonicalizationError, FlagtrailError, NoteError, ProofError, type ErrorCode } from "./errors.js";

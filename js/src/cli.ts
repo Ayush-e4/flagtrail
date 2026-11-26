@@ -18,15 +18,19 @@ import { canonicalize, type JsonValue } from "./canonical.js";
 import { encodeHex } from "./encoding.js";
 import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
+import { describeExperiment } from "./experiment-cli.js";
+import { EXPERIMENT_FORMAT, verifyExperiment } from "./experiment.js";
 import { runWitness } from "./witness-cli.js";
 
 const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [--key <key> ...]
                         --origin <log origin> [--json]
                         [--flag F --env E --from T [--to T]]   (attestations: the question asked)
+                        [--experiment X --env E]               (experiment proofs: the question asked)
 
-Verifies a flagtrail inclusion proof, consistency proof or attestation against
-one or more trusted verifier keys (name+keyid+base64key). Use "-" to read stdin.
-An attestation that verifies but is incomplete exits 1.`;
+Verifies a flagtrail inclusion proof, consistency proof, attestation or
+experiment proof against one or more trusted verifier keys (name+keyid+base64key).
+Use "-" to read stdin. An attestation that verifies but is incomplete, or an
+experiment proof that verifies but is not clean, exits 1.`;
 
 interface Args {
   file: string;
@@ -35,6 +39,8 @@ interface Args {
   json: boolean;
   /** Attestations: the question asked (--flag, --env, --from, --to). */
   expect: { flag?: string; environment?: string; from?: string; to?: string };
+  /** Experiment proofs: the experiment asked about (--experiment). */
+  experiment?: string;
 }
 
 class UsageError extends Error {}
@@ -45,6 +51,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   let origin: string | undefined;
   let json = false;
   const expect: Args["expect"] = {};
+  let experiment: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
@@ -64,6 +71,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
     else if (flag === "--env") expect.environment = value();
     else if (flag === "--from") expect.from = value();
     else if (flag === "--to") expect.to = value();
+    else if (flag === "--experiment") experiment = value();
     else if (flag.startsWith("-") && flag !== "-") throw new UsageError(`unknown option ${flag}`);
     else files.push(arg);
   }
@@ -71,7 +79,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   if (keys.length === 0) throw new UsageError("at least one --key is required");
   origin ??= process.env["FLAGTRAIL_ORIGIN"] || undefined;
   if (!origin) throw new UsageError("--origin (or FLAGTRAIL_ORIGIN) is required: name the log you expect");
-  return { file: files[0] as string, keys, json, origin, expect };
+  return { file: files[0] as string, keys, json, origin, expect, ...(experiment === undefined ? {} : { experiment }) };
 }
 
 const signers = (keys: readonly VerifierKey[]): string =>
@@ -120,12 +128,12 @@ function describeAttestation(r: AttestationResult): string[] {
   ];
 }
 
-function isAttestation(text: string): boolean {
+function formatOf(text: string): unknown {
   try {
     const v: unknown = JSON.parse(text);
-    return typeof v === "object" && v !== null && (v as Record<string, unknown>)["format"] === ATTESTATION_FORMAT;
+    return typeof v === "object" && v !== null ? (v as Record<string, unknown>)["format"] : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -145,7 +153,14 @@ function main(argv: readonly string[]): number {
     return 2;
   }
   try {
-    if (isAttestation(text)) {
+    if (formatOf(text) === EXPERIMENT_FORMAT) {
+      const env = args.expect.environment;
+      const expect = { ...(args.experiment === undefined ? {} : { experiment: args.experiment }), ...(env === undefined ? {} : { environment: env }) };
+      const r = verifyExperiment(text, args.keys, { origin: args.origin, expect });
+      console.log(args.json ? JSON.stringify({ ok: r.clean, kind: "experiment", ...r }) : describeExperiment(r).join("\n"));
+      return r.clean ? 0 : 1;
+    }
+    if (formatOf(text) === ATTESTATION_FORMAT) {
       const r = verifyAttestation(text, args.keys, { origin: args.origin, expect: args.expect });
       console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "attestation", ...r }) : describeAttestation(r).join("\n"));
       return r.complete ? 0 : 1;

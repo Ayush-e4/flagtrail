@@ -17,11 +17,10 @@ period is proven and nothing can be left out.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
-from .attest_verify import SNAPSHOT, open_attestation
-from .flagsmith.snapshot import describe, diff
+from .attest_verify import SNAPSHOT, _q, open_attestation
+from .flagsmith.snapshot import describe
 from .ledger import ProofError, canonicalize
 
 FORMAT = "flagtrail-experiment-v1"
@@ -50,7 +49,7 @@ def _bind(r: dict[str, Any], expect: dict[str, Any]) -> None:
     x, env = r["experiment"], r["environment"]
     want = expect.get("experiment")
     if want is not None and str(want).strip() not in (x["id"], x["name"]):
-        raise ProofError(f"this proof is about experiment {x['id']} ({json.dumps(x['name'])}), "
+        raise ProofError(f"this proof is about experiment {x['id']} ({_q(x['name'])}), "
                          f"not {want}")
     names = {str(env["id"]), str(env["name"]), f"{env['project']}/{env['name']}"}
     if expect.get("environment") is not None and str(expect["environment"]).strip() not in names:
@@ -58,12 +57,34 @@ def _bind(r: dict[str, Any], expect: dict[str, Any]) -> None:
                          f"{expect['environment']}")
 
 
+def _s(v: Any) -> str:
+    """A value in a message, written the same way by both verifiers."""
+    return v if isinstance(v, str) else canonicalize(v).decode()
+
+
+def _eq(a: Any, b: Any) -> bool:
+    """Compared canonically, as the TypeScript verifier does (so true != 1)."""
+    return canonicalize(a) == canonicalize(b)
+
+
+def _walk(a: Any, b: Any, path: str, out: list[dict[str, Any]]) -> None:
+    if isinstance(a, dict) and isinstance(b, dict):
+        for key in sorted(set(a) | set(b), key=lambda k: k.encode("utf-16-be")):  # JS order
+            sub = f"{path}.{key}" if path else key
+            if key not in a:
+                out.append({"op": "added", "path": sub, "after": b[key]})
+            elif key not in b:
+                out.append({"op": "removed", "path": sub, "before": a[key]})
+            else:
+                _walk(a[key], b[key], sub, out)
+    elif not _eq(a, b):
+        out.append({"op": "changed", "path": path or "everything", "before": a, "after": b})
+
+
 def _changes(before: Any, after: Any) -> str:
-    out = []
-    for c in diff({"x": before}, {"x": after}):
-        path = str(c["path"])
-        out.append(describe({**c, "path": path[2:] if path.startswith("x.") else "everything"}))
-    return "; ".join(out)
+    out: list[dict[str, Any]] = []
+    _walk(before, after, "", out)
+    return "; ".join(describe(c) for c in out)
 
 
 def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
@@ -96,18 +117,18 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
         name = x.get("name")
         if first is None:
             first = {"seq": seq, "at": at, "status": x.get("status")}
-            events.append({"seq": seq, "at": at, "what": f"registered ({x.get('status')})",
+            events.append({"seq": seq, "at": at, "what": f"registered ({_s(x.get('status'))})",
                            "deviation": False})
         now = {k: x.get(k) for k in PLAN}
-        if plan is not None and now != plan:  # once started, the plan is the record: even
+        if plan is not None and not _eq(now, plan):  # once started, the plan is the record: even
             what = f"plan changed: {_changes(plan, now)}"  # after the end, it can't be edited
             if started is not None:
                 deviations.append(f"snapshot {seq}: {what}, after the experiment started")
             events.append({"seq": seq, "at": at, "what": what, "deviation": started is not None})
         plan = now
-        if x.get("status") != status:
+        if not _eq(x.get("status"), status):
             if status is not None:  # the first status is part of the registration
-                events.append({"seq": seq, "at": at, "what": f"status: {x.get('status')}",
+                events.append({"seq": seq, "at": at, "what": f"status: {_s(x.get('status'))}",
                                "deviation": False})
             status = x.get("status")
             if status == "running" and started is None:
@@ -118,17 +139,17 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
                 "rollout": rollout, "hand_placed": (point or {}).get("counts", {}).get(COUNTED[0], 0)}
         if at_start is None and started is not None:
             at_start = live  # the start sets the baseline: Flagsmith enables the rollout then
-        elif started is not None and ended in (None, at) and live != served:
-            what = f"served changed while {status}: {_changes(served, live)}"
+        elif started is not None and ended in (None, at) and not _eq(live, served):
+            what = f"served changed while {_s(status)}: {_changes(served, live)}"
             deviations.append(f"snapshot {seq}: {what}")
             events.append({"seq": seq, "at": at, "what": what, "deviation": True})
         served = live
     if first is None:
         raise ProofError(f"no snapshot in this proof shows experiment {xid}")
-    if plan is not None and plan.get("flag") is not None and plan["flag"] != flag:  # hidden:
-        # a problem already
-        raise ProofError(f"experiment {xid} tests {json.dumps(plan.get('flag'))}, but this "
-                         f"proof attests {json.dumps(flag)}")
+    # a hidden flag name is already a problem; a disclosed, different one is another proof
+    if plan is not None and plan.get("flag") is not None and plan["flag"] != flag:
+        raise ProofError(f"experiment {xid} tests {_q(plan.get('flag'))}, but this "
+                         f"proof attests {_q(flag)}")
     if ended is None and att["window"]["to"] is not None:
         problems.append("the proof stops before the experiment ended")
     pre = first["status"] == "created"
@@ -158,5 +179,6 @@ def _opened(e: dict[str, Any], xid: str, seg: str,
         p = r["path"]
         if p[:3] == ["state", "experiments", xid] or p[:3] == ["state", "segments", seg]:
             problems.append(f"snapshot {e['seq']} withholds part of {'.'.join(p[1:3])}")
-    return (x if isinstance(x, dict) else None), canonicalize(rollout).decode() if rollout else None
+    shown = canonicalize(rollout).decode() if rollout is not None else None
+    return (x if isinstance(x, dict) else None), shown
 
