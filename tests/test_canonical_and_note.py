@@ -7,7 +7,6 @@ from hypothesis import strategies as st
 from flagtrail.ledger.canonical import canonicalize
 from flagtrail.ledger.note import Checkpoint, Signer, Verifier, open_note, sign_note, verify_note
 
-
 # -- RFC 8785 ---------------------------------------------------------------
 
 def test_rfc8785_key_order_and_whitespace():

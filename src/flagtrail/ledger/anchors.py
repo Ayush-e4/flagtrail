@@ -8,9 +8,7 @@ consistent with it, so a rewrite, truncation or rollback is caught.
 
 from __future__ import annotations
 
-import json
 import subprocess
-import urllib.request
 from pathlib import Path
 from typing import Protocol
 
@@ -92,19 +90,19 @@ class WebhookAnchor:
     witness). Publish-only: it can't be read back for verification."""
 
     def __init__(self, url: str, name: str | None = None, timeout: float = 5.0) -> None:
-        self.url = url
+        from ..http import check_url
+
+        self.url = check_url(url)
         self.name = name or f"webhook:{url}"
         self.timeout = timeout
 
     def publish(self, signed_checkpoint: str) -> None:
         text, _ = open_note(signed_checkpoint)
         cp = Checkpoint.parse_body(text)
-        payload = json.dumps({"origin": cp.origin, "size": cp.size, "root": cp.root.hex(),
-                              "checkpoint": signed_checkpoint}).encode()
-        req = urllib.request.Request(self.url, data=payload,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=self.timeout):  # noqa: S310
-            pass
+        from ..http import post_json
+
+        post_json(self.url, {"origin": cp.origin, "size": cp.size, "root": cp.root.hex(),
+                             "checkpoint": signed_checkpoint}, self.timeout)
 
     def checkpoints(self) -> list[str]:
         return []

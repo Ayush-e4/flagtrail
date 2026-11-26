@@ -1,0 +1,21 @@
+{
+ "data": {
+  "feature": {
+   "id": 1,
+   "name": "checkout_v2"
+  },
+  "feature_states": [
+   {
+    "enabled": true,
+    "multivariate_feature_state_values": [],
+    "value": ""
+   }
+  ],
+  "published_by": {
+   "email": "admin@example.com",
+   "id": 1
+  },
+  "uuid": "15958b01-8d6e-40aa-89c6-f5b759e9d7a2"
+ },
+ "event_type": "NEW_VERSION_PUBLISHED"
+}

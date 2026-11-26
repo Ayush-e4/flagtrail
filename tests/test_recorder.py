@@ -1,0 +1,133 @@
+"""The recorder and watcher end to end, with a fake Flagsmith."""
+
+import time
+
+import pytest
+from conftest import flag_webhook, signed
+
+from flagtrail.flagsmith.webhooks import WebhookError
+from flagtrail.recorder import ALERT, SNAPSHOT, Recorder
+
+
+def kinds(rt):
+    return [e.kind for e in rt.ledger.entries()]
+
+
+def alerts(rt):
+    return [e.data for e in rt.ledger.entries(kind=ALERT)]
+
+
+def test_baseline_snapshots_then_no_duplicates(runtime):
+    assert len(runtime.recorder.snapshot_all()) == 2
+    assert runtime.recorder.snapshot_all() == []
+    assert kinds(runtime) == [SNAPSHOT, SNAPSHOT]
+
+
+def test_reported_change_is_explained(runtime):
+    rec, fake = runtime.recorder, runtime.fake
+    rec.snapshot_all()
+    on = fake.toggle("prod-key", "checkout_v2")
+    rec.ingest_webhook(*signed(flag_webhook(2, "Production", "checkout_v2", on)))
+    [snapshot] = rec.snapshot_all()
+    assert snapshot.data["explained_by"] and snapshot.data["changes"][0]["path"] == "flags.checkout_v2.enabled"
+    assert rec.flush_suspects(time.monotonic() + 60) == []
+
+
+def test_silent_change_raises_alert(runtime):
+    """A change in what users are served that Flagsmith never reported."""
+    rec, fake = runtime.recorder, runtime.fake
+    rec.snapshot_all()
+    fake.toggle("prod-key", "checkout_v2")  # e.g. UPDATE features_featurestate ... in Postgres
+    rec.snapshot_all()
+    [alert] = rec.flush_suspects(time.monotonic() + 60)
+    assert alert.data["code"] == "SILENT_CHANGE"
+    assert "checkout_v2" in alert.data["detail"] and "Production" in alert.data["title"]
+
+
+def test_webhook_for_other_flag_does_not_explain(runtime):
+    rec, fake = runtime.recorder, runtime.fake
+    rec.snapshot_all()
+    fake.toggle("prod-key", "checkout_v2")
+    rec.ingest_webhook(*signed(flag_webhook(2, "Production", "some_other_flag", True)))
+    rec.snapshot_all()
+    assert [a.data["code"] for a in rec.flush_suspects(time.monotonic() + 60)] == ["SILENT_CHANGE"]
+
+
+def test_late_webhook_cancels_suspect(runtime):
+    rec, fake = runtime.recorder, runtime.fake
+    rec.grace = 60
+    rec.snapshot_all()
+    on = fake.toggle("prod-key", "checkout_v2")
+    rec.snapshot_all()  # the poll beats the webhook
+    rec.ingest_webhook(*signed(flag_webhook(2, "Production", "checkout_v2", on)))
+    assert rec.flush_suspects(time.monotonic() + 120) == []
+
+
+def test_unsigned_webhook_rejected(runtime):
+    body, _ = signed(flag_webhook(2, "Production", "x", True))
+    with pytest.raises(WebhookError):
+        runtime.recorder.ingest_webhook(body, "bad")
+    assert runtime.ledger.size == 0
+
+
+def test_restart_restores_state(runtime):
+    runtime.recorder.snapshot_all()
+    again = Recorder(runtime.ledger, runtime.fake, webhook_secret="x")
+    assert set(again.states) == {1, 2}
+    assert again.snapshot_all() == []
+
+
+def test_watcher_seals_and_verifies(runtime):
+    runtime.recorder.snapshot_all()
+    runtime.watcher.tick(force=True)
+    report = runtime.watcher.report
+    assert report.ok and report.sealed_size == runtime.ledger.size
+    assert list((runtime.config.data_dir.parent / "anchor").glob("*.checkpoint"))
+
+
+def test_watcher_detects_own_tampering(runtime):
+    runtime.recorder.snapshot_all()
+    runtime.watcher.tick(force=True)
+    runtime.ledger.store.execute("UPDATE entries SET body = body || ' ' WHERE seq = 0")
+    report = runtime.watcher.verify()
+    assert not report.ok and 0 in report.tampered_seqs()
+
+
+def test_watcher_refuses_to_seal_rewritten_history(runtime):
+    from flagtrail.ledger.merkle import leaf_hash
+    runtime.recorder.snapshot_all()
+    runtime.watcher.seal()
+    row = runtime.ledger.store.get(0)
+    body = row.body.replace(b"Development", b"Developmenx")
+    runtime.ledger.store.execute("UPDATE entries SET body = ?, leaf_hash = ? WHERE seq = 0",
+                                 (body, leaf_hash(body)))
+    runtime.ledger.tree = type(runtime.ledger.tree)(leaf_hash(r.body) for r in runtime.ledger.store.rows())
+    runtime.ledger.append("x", {})
+    assert runtime.watcher.seal() is None and runtime.watcher.sealing_blocked
+
+
+class FakeAuditSource:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def rows_from(self, first):
+        return [r for r in self.rows if r.id >= first]
+
+
+def test_reconcile_deleted_flagsmith_audit_row(runtime):
+    import json
+    from pathlib import Path
+
+    from flagtrail.flagsmith.reconcile import AuditRow
+    body = (Path(__file__).parent / "fixtures" / "webhook_audit_log_created.json").read_bytes()
+    raw, sig = signed(json.loads(body))
+    entry = runtime.recorder.ingest_webhook(raw, sig)
+    audit_id = entry.data["audit_id"]
+    runtime.watcher.audit_source = FakeAuditSource([])  # attacker deleted it from Postgres
+    runtime.watcher.reconcile()
+    runtime.watcher.reconcile()  # alerts once, not every cycle
+    codes = [a["code"] for a in alerts(runtime)]
+    assert codes == ["FLAGSMITH_AUDIT_DELETED"]
+    runtime.watcher.audit_source = FakeAuditSource([AuditRow(audit_id + 1, "t", "late", "u", 1, 1, "F", 1)])
+    runtime.watcher.reconcile()
+    assert "FLAGSMITH_AUDIT_MISSED" in [a["code"] for a in alerts(runtime)]

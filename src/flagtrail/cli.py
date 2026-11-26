@@ -1,0 +1,94 @@
+"""flagtrail command line: `flagtrail <command> --help` for details."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+
+from . import __version__
+from . import cli_commands as cmd
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="flagtrail", description=(
+        "Tamper-evident audit trail for self-hosted Flagsmith. Settings come from "
+        "FLAGTRAIL_* environment variables; flags override them."))
+    p.add_argument("--version", action="version", version=f"flagtrail {__version__}")
+    p.add_argument("--data-dir", help="directory holding trail.db (FLAGTRAIL_DATA_DIR)")
+    sub = p.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    s = sub.add_parser("serve", help="run the recorder, webhook receiver and dashboard")
+    s.add_argument("--host")
+    s.add_argument("--port", type=int)
+    s.set_defaults(fn=cmd.serve)
+
+    s = sub.add_parser("keygen", help="create a signing key pair")
+    s.add_argument("--name", default="flagtrail")
+    s.set_defaults(fn=cmd.keygen)
+
+    s = sub.add_parser("connect", help="register flagtrail's webhooks in Flagsmith")
+    s.add_argument("--url", help="public URL Flagsmith uses to reach flagtrail (FLAGTRAIL_PUBLIC_URL)")
+    s.set_defaults(fn=cmd.connect)
+
+    s = sub.add_parser("verify", help="audit the trail offline; exit 1 if tampered")
+    s.add_argument("--key", action="append", default=[], help="trusted verifier key (repeatable)")
+    s.add_argument("--anchor", action="append", default=[], help="anchor directory (repeatable)")
+    s.add_argument("--json", action="store_true", help="print the report as JSON")
+    s.set_defaults(fn=cmd.verify)
+
+    s = sub.add_parser("log", help="list recent entries")
+    s.add_argument("-n", "--limit", type=int, default=20)
+    s.add_argument("--kind")
+    s.set_defaults(fn=cmd.show_log)
+
+    s = sub.add_parser("show", help="show one entry in full")
+    s.add_argument("seq", type=int)
+    s.set_defaults(fn=cmd.show)
+
+    s = sub.add_parser("history", help="every recorded change to one flag")
+    s.add_argument("flag")
+    s.add_argument("--env")
+    s.set_defaults(fn=cmd.history)
+
+    s = sub.add_parser("at", help="what an environment served at a moment in time")
+    s.add_argument("environment")
+    s.add_argument("time", help="ISO 8601 UTC, e.g. 2026-11-26T02:14:00Z")
+    s.set_defaults(fn=cmd.at)
+
+    s = sub.add_parser("prove", help="write an inclusion proof for one entry")
+    s.add_argument("seq", type=int)
+    s.add_argument("-o", "--output")
+    s.set_defaults(fn=cmd.prove)
+
+    s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
+    s.add_argument("file")
+    s.add_argument("--key", action="append", required=True)
+    s.set_defaults(fn=cmd.check)
+
+    s = sub.add_parser("export", help="write an evidence pack for auditors")
+    s.add_argument("--from", dest="start")
+    s.add_argument("--to", dest="end")
+    s.add_argument("-o", "--output", default="flagtrail-evidence.json")
+    s.set_defaults(fn=cmd.export)
+
+    s = sub.add_parser("attack", help="run a demo attack on a copy of the trail")
+    s.add_argument("name", nargs="?", help="attack id; omit to list them")
+    s.set_defaults(fn=cmd.attack)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    args = build_parser().parse_args(argv)
+    try:
+        return int(args.fn(args) or 0)
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, RuntimeError, PermissionError, FileNotFoundError) as exc:
+        print(f"flagtrail: error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

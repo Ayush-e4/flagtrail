@@ -1,0 +1,57 @@
+{
+ "data": {
+  "changed_by": "admin@example.com",
+  "new_state": {
+   "enabled": true,
+   "environment": {
+    "id": 2,
+    "name": "Production"
+   },
+   "feature": {
+    "created_date": "2026-11-23T11:03:04.179166Z",
+    "default_enabled": false,
+    "description": null,
+    "id": 1,
+    "initial_value": null,
+    "name": "checkout_v2",
+    "project": {
+     "id": 1,
+     "name": "Explore Project"
+    },
+    "type": "STANDARD"
+   },
+   "feature_segment": null,
+   "feature_state_value": "",
+   "identity": null,
+   "identity_identifier": null,
+   "multivariate_feature_state_values": []
+  },
+  "previous_state": {
+   "enabled": false,
+   "environment": {
+    "id": 2,
+    "name": "Production"
+   },
+   "feature": {
+    "created_date": "2026-11-23T11:03:04.179166Z",
+    "default_enabled": false,
+    "description": null,
+    "id": 1,
+    "initial_value": null,
+    "name": "checkout_v2",
+    "project": {
+     "id": 1,
+     "name": "Explore Project"
+    },
+    "type": "STANDARD"
+   },
+   "feature_segment": null,
+   "feature_state_value": null,
+   "identity": null,
+   "identity_identifier": null,
+   "multivariate_feature_state_values": []
+  },
+  "timestamp": "2026-11-23T11:04:07.276089Z"
+ },
+ "event_type": "FLAG_UPDATED"
+}

@@ -66,6 +66,8 @@ def verify_inclusion_bundle(bundle: dict[str, Any], *verifiers: Verifier) -> dic
         raise ProofError(str(exc)) from exc
     body = bundle["entry"].encode()
     entry = json.loads(body)
+    if not isinstance(entry, dict):
+        raise ProofError("entry is not a JSON object")
     if canonicalize(entry) != body:
         raise ProofError("entry is not in canonical form")
     index = bundle["index"]

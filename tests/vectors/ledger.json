@@ -1,0 +1,192 @@
+{
+  "verifier": "flagtrail-vectors+75e5a6ba+AQOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4",
+  "signer": "PRIVATE+KEY+flagtrail-vectors+75e5a6ba+AQABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+  "origin": "vectors.flagtrail.dev/v1",
+  "entries": [
+    "{\"at\":\"2026-11-26T00:00:00.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f0\",\"n\":0},\"kind\":\"flag.updated\",\"seq\":0,\"v\":1}",
+    "{\"at\":\"2026-11-26T00:00:01.000000Z\",\"data\":{\"enabled\":false,\"flag\":\"f1\",\"n\":1.5},\"kind\":\"flag.updated\",\"seq\":1,\"v\":1}",
+    "{\"at\":\"2026-11-26T00:00:02.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f2\",\"n\":3},\"kind\":\"flag.updated\",\"seq\":2,\"v\":1}",
+    "{\"at\":\"2026-11-26T00:00:03.000000Z\",\"data\":{\"enabled\":false,\"flag\":\"f3\",\"n\":4.5},\"kind\":\"flag.updated\",\"seq\":3,\"v\":1}",
+    "{\"at\":\"2026-11-26T00:00:04.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f4\",\"n\":6},\"kind\":\"flag.updated\",\"seq\":4,\"v\":1}",
+    "{\"at\":\"2026-11-26T00:00:05.000000Z\",\"data\":{\"enabled\":false,\"flag\":\"f5\",\"n\":7.5},\"kind\":\"flag.updated\",\"seq\":5,\"v\":1}",
+    "{\"at\":\"2026-11-26T00:00:06.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f6\",\"n\":9},\"kind\":\"flag.updated\",\"seq\":6,\"v\":1}"
+  ],
+  "roots": [
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "f71ef90f09dbbc713aa5c43415dded7a89e364fb123f1feec63ab009b90ad71b",
+    "2907dccdd49e203e88c92961e2177d9bc0eb917b177a446e7b11889ad8ad1477",
+    "a1c074de175751dea7301f0b0731bf7f81cf072d2cf658af76bab0f174819e98",
+    "2550d50a76ecf4bb8355ba417a2d5e6c00395b4f99c69e3bca9f86d69a8e3fa3",
+    "f2981fcca323bd787edae13dc73fe1d00cd170cb5a8d6ca23c1aa0a7e3bfb48f",
+    "036799bbfed51a7909e83549d9180b68480f1ae6f2bd9aab68ccf94861b6d2a4",
+    "8351f2ec7afe53199d5ecadc5d9314e2337a537021536567b6fbb9921e5ef04e"
+  ],
+  "checkpoints": [
+    "vectors.flagtrail.dev/v1\n1\n9x75DwnbvHE6pcQ0Fd3teonjZPsSPx/uxjqwCbkK1xs=\n\n— flagtrail-vectors deWmuuO+N2m9PM01SeNNfXwtuSJreRX6KBmoea1BkwsZLovWqPdvZ2o8Tn9VGQ54x5dd1J3+Gx+HIf8mVE0Scmlrsw4=\n",
+    "vectors.flagtrail.dev/v1\n2\nKQfczdSeID6IySlh4hd9m8DrkXsXekRuexGImtitFHc=\n\n— flagtrail-vectors deWmunTxb+ONjW4F5gPN0fmPwwjCbg8TzMxyHc7VLx4jcKIhKXEd+rCJdal35HCTe7wT3f76QLwKt6Ywsh2o7oZrYgc=\n",
+    "vectors.flagtrail.dev/v1\n3\nocB03hdXUd6nMB8LBzG/f4HPBy0s9livdrqw8XSBnpg=\n\n— flagtrail-vectors deWmuixwZm6hP5Cg9e7Bq6+ilg2KV3c7sKH4tL0GP2SFo5MXyChf3kfFIMZsyBGHt/L+Vv+C5XrdS+8ADLDgebxBtAs=\n",
+    "vectors.flagtrail.dev/v1\n4\nJVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M=\n\n— flagtrail-vectors deWmuvVjImWsMV27aZsOOX1QCKiHr6z3sfAg18mCKmT59f+rPMS0eqLX5UhAehohsUqIDxLivf6k0QgTobGYbeRpTws=\n",
+    "vectors.flagtrail.dev/v1\n5\n8pgfzKMjvXh+2uE9xz/h0AzRcMtajWyiPBqgp+O/tI8=\n\n— flagtrail-vectors deWmuifcj4suOHpDUmK/foesF0kCAfv+CT8HeXC37atozo6h16tuJPoi3Pk1LTP/yekqQVZk8Vwy3nB5SsYcFhMzFgo=\n",
+    "vectors.flagtrail.dev/v1\n6\nA2eZu/7VGnkJ6DVJ2RgLaEgPGubyvZqraMz5SGG20qQ=\n\n— flagtrail-vectors deWmupkEj2i7RWbUI+SeVpsuhxCgOo31DhIR8juGMXLy4HXImmldGo3WruDa297TsUr+o4bhNv/B3jd0zj7vgayqxwQ=\n",
+    "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+  ],
+  "inclusion": [
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 0,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:00.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f0\",\"n\":0},\"kind\":\"flag.updated\",\"seq\":0,\"v\":1}",
+      "proof": [
+        "zLjuFN+55YGolBW9W+Fe//iVdsSzBTYmo7Xbkux8ZcQ=",
+        "u5g6pfMHiSAHUq4LFXfZi1r+yXw50EQG6QM83BPvz28=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    },
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 1,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:01.000000Z\",\"data\":{\"enabled\":false,\"flag\":\"f1\",\"n\":1.5},\"kind\":\"flag.updated\",\"seq\":1,\"v\":1}",
+      "proof": [
+        "9x75DwnbvHE6pcQ0Fd3teonjZPsSPx/uxjqwCbkK1xs=",
+        "u5g6pfMHiSAHUq4LFXfZi1r+yXw50EQG6QM83BPvz28=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    },
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 2,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:02.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f2\",\"n\":3},\"kind\":\"flag.updated\",\"seq\":2,\"v\":1}",
+      "proof": [
+        "G0mCDNF5fsIWWslm/H/D0Ebi4krzwlOmbJfVTYWO2jo=",
+        "KQfczdSeID6IySlh4hd9m8DrkXsXekRuexGImtitFHc=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    },
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 3,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:03.000000Z\",\"data\":{\"enabled\":false,\"flag\":\"f3\",\"n\":4.5},\"kind\":\"flag.updated\",\"seq\":3,\"v\":1}",
+      "proof": [
+        "vAoQ1QQkWxQ8Q3xJnlZ1EZT9MauL4KWgv7pyAHeEYT0=",
+        "KQfczdSeID6IySlh4hd9m8DrkXsXekRuexGImtitFHc=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    },
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 4,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:04.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f4\",\"n\":6},\"kind\":\"flag.updated\",\"seq\":4,\"v\":1}",
+      "proof": [
+        "oZ+Otk4ADArSvU0UlpwBh8dac84ktdclTCD0/pA+wXc=",
+        "Ymk4E03jYC3ot+6mLoUsd3CFqoDUsELyzD+34ZukPn8=",
+        "JVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    },
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 5,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:05.000000Z\",\"data\":{\"enabled\":false,\"flag\":\"f5\",\"n\":7.5},\"kind\":\"flag.updated\",\"seq\":5,\"v\":1}",
+      "proof": [
+        "Yx+e0G7T4wCpHLnlSG583Tmm9zlt3q7IY93Qcj1L1p4=",
+        "Ymk4E03jYC3ot+6mLoUsd3CFqoDUsELyzD+34ZukPn8=",
+        "JVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    },
+    {
+      "format": "flagtrail-inclusion-v1",
+      "origin": "vectors.flagtrail.dev/v1",
+      "index": 6,
+      "tree_size": 7,
+      "entry": "{\"at\":\"2026-11-26T00:00:06.000000Z\",\"data\":{\"enabled\":true,\"flag\":\"f6\",\"n\":9},\"kind\":\"flag.updated\",\"seq\":6,\"v\":1}",
+      "proof": [
+        "1/Liv/IHTF5zz+ugDsW0TjILeYuPvIKxwydlCt3THZo=",
+        "JVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M="
+      ],
+      "checkpoint": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n"
+    }
+  ],
+  "consistency": [
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n1\n9x75DwnbvHE6pcQ0Fd3teonjZPsSPx/uxjqwCbkK1xs=\n\n— flagtrail-vectors deWmuuO+N2m9PM01SeNNfXwtuSJreRX6KBmoea1BkwsZLovWqPdvZ2o8Tn9VGQ54x5dd1J3+Gx+HIf8mVE0Scmlrsw4=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": [
+        "zLjuFN+55YGolBW9W+Fe//iVdsSzBTYmo7Xbkux8ZcQ=",
+        "u5g6pfMHiSAHUq4LFXfZi1r+yXw50EQG6QM83BPvz28=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ]
+    },
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n2\nKQfczdSeID6IySlh4hd9m8DrkXsXekRuexGImtitFHc=\n\n— flagtrail-vectors deWmunTxb+ONjW4F5gPN0fmPwwjCbg8TzMxyHc7VLx4jcKIhKXEd+rCJdal35HCTe7wT3f76QLwKt6Ywsh2o7oZrYgc=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": [
+        "u5g6pfMHiSAHUq4LFXfZi1r+yXw50EQG6QM83BPvz28=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ]
+    },
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n3\nocB03hdXUd6nMB8LBzG/f4HPBy0s9livdrqw8XSBnpg=\n\n— flagtrail-vectors deWmuixwZm6hP5Cg9e7Bq6+ilg2KV3c7sKH4tL0GP2SFo5MXyChf3kfFIMZsyBGHt/L+Vv+C5XrdS+8ADLDgebxBtAs=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": [
+        "vAoQ1QQkWxQ8Q3xJnlZ1EZT9MauL4KWgv7pyAHeEYT0=",
+        "G0mCDNF5fsIWWslm/H/D0Ebi4krzwlOmbJfVTYWO2jo=",
+        "KQfczdSeID6IySlh4hd9m8DrkXsXekRuexGImtitFHc=",
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ]
+    },
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n4\nJVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M=\n\n— flagtrail-vectors deWmuvVjImWsMV27aZsOOX1QCKiHr6z3sfAg18mCKmT59f+rPMS0eqLX5UhAehohsUqIDxLivf6k0QgTobGYbeRpTws=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": [
+        "+AxvCw7yBfWK3sL0LTfbBfcF/0vsLkJRYjDi4MWuLSc="
+      ]
+    },
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n5\n8pgfzKMjvXh+2uE9xz/h0AzRcMtajWyiPBqgp+O/tI8=\n\n— flagtrail-vectors deWmuifcj4suOHpDUmK/foesF0kCAfv+CT8HeXC37atozo6h16tuJPoi3Pk1LTP/yekqQVZk8Vwy3nB5SsYcFhMzFgo=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": [
+        "Yx+e0G7T4wCpHLnlSG583Tmm9zlt3q7IY93Qcj1L1p4=",
+        "oZ+Otk4ADArSvU0UlpwBh8dac84ktdclTCD0/pA+wXc=",
+        "Ymk4E03jYC3ot+6mLoUsd3CFqoDUsELyzD+34ZukPn8=",
+        "JVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M="
+      ]
+    },
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n6\nA2eZu/7VGnkJ6DVJ2RgLaEgPGubyvZqraMz5SGG20qQ=\n\n— flagtrail-vectors deWmupkEj2i7RWbUI+SeVpsuhxCgOo31DhIR8juGMXLy4HXImmldGo3WruDa297TsUr+o4bhNv/B3jd0zj7vgayqxwQ=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": [
+        "1/Liv/IHTF5zz+ugDsW0TjILeYuPvIKxwydlCt3THZo=",
+        "Ymk4E03jYC3ot+6mLoUsd3CFqoDUsELyzD+34ZukPn8=",
+        "JVDVCnbs9LuDVbpBei1ebAA5W0+Zxp47yp+G1pqOP6M="
+      ]
+    },
+    {
+      "format": "flagtrail-consistency-v1",
+      "old": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "new": "vectors.flagtrail.dev/v1\n7\ng1Hy7Hr+UxmdXsrcXZMU4jN6U3AhU2Vntvu5kh5e8E4=\n\n— flagtrail-vectors deWmuhbi4Z9008qT56iE7jvKBxieHBNhMARuQ6Ajx679+xISFAkQvqBgNqg6QZqGGl8ljmjE3FF7hZw23xC7WYOZ4QE=\n",
+      "proof": []
+    }
+  ]
+}

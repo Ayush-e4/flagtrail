@@ -116,8 +116,8 @@ class MerkleTree:
             return []
         k = _split(n)
         if m < k:
-            return self._path(m, start, start + k) + [self._subtree(start + k, end)]
-        return self._path(m - k, start + k, end) + [self._subtree(start, start + k)]
+            return [*self._path(m, start, start + k), self._subtree(start + k, end)]
+        return [*self._path(m - k, start + k, end), self._subtree(start, start + k)]
 
     def _subproof(self, m: int, start: int, end: int, complete: bool) -> list[bytes]:
         n = end - start
@@ -125,8 +125,8 @@ class MerkleTree:
             return [] if complete else [self._subtree(start, end)]
         k = _split(n)
         if m <= k:
-            return self._subproof(m, start, start + k, complete) + [self._subtree(start + k, end)]
-        return self._subproof(m - k, start + k, end, False) + [self._subtree(start, start + k)]
+            return [*self._subproof(m, start, start + k, complete), self._subtree(start + k, end)]
+        return [*self._subproof(m - k, start + k, end, False), self._subtree(start, start + k)]
 
 
 def verify_inclusion(

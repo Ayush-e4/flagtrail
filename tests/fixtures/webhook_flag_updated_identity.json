@@ -1,0 +1,32 @@
+{
+ "data": {
+  "changed_by": "admin@example.com",
+  "new_state": {
+   "enabled": true,
+   "environment": {
+    "id": 1,
+    "name": "Development"
+   },
+   "feature": {
+    "created_date": "2026-11-23T11:03:04.227231Z",
+    "default_enabled": false,
+    "description": null,
+    "id": 2,
+    "initial_value": null,
+    "name": "new_search",
+    "project": {
+     "id": 1,
+     "name": "Explore Project"
+    },
+    "type": "STANDARD"
+   },
+   "feature_segment": null,
+   "feature_state_value": null,
+   "identity": 1,
+   "identity_identifier": "user-42",
+   "multivariate_feature_state_values": []
+  },
+  "timestamp": "2026-11-23T11:03:51.323529Z"
+ },
+ "event_type": "FLAG_UPDATED"
+}

@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
+from typing import Any
 
 from .anchors import Anchor
 from .merkle import MerkleTree, leaf_hash
@@ -67,7 +68,7 @@ class Report:
                 out.update(range(f.first, f.last + 1))
         return out
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d["ok"] = self.ok
         return d

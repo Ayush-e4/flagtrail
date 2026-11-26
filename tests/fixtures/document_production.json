@@ -1,0 +1,93 @@
+{
+ "id": 2,
+ "api_key": "test-env-key",
+ "project": {
+  "id": 1,
+  "name": "Explore Project",
+  "organisation": {
+   "id": 1,
+   "name": "Explore Org",
+   "feature_analytics": false,
+   "stop_serving_flags": false,
+   "persist_trait_data": true
+  },
+  "hide_disabled_flags": false,
+  "segments": [
+   {
+    "id": 1,
+    "name": "beta_users",
+    "rules": [
+     {
+      "type": "ALL",
+      "rules": [
+       {
+        "type": "ANY",
+        "rules": [],
+        "conditions": [
+         {
+          "operator": "EQUAL",
+          "value": "beta",
+          "property_": "plan"
+         }
+        ]
+       }
+      ],
+      "conditions": []
+     }
+    ],
+    "feature_states": []
+   }
+  ],
+  "enable_realtime_updates": false,
+  "server_key_only_feature_ids": []
+ },
+ "feature_states": [
+  {
+   "feature": {
+    "id": 1,
+    "name": "checkout_v2",
+    "type": "STANDARD"
+   },
+   "enabled": true,
+   "django_id": 2,
+   "feature_segment": null,
+   "featurestate_uuid": "0e7665ee-9b41-4371-8a63-f66e3a6cc4ed",
+   "feature_state_value": "",
+   "multivariate_feature_state_values": []
+  },
+  {
+   "feature": {
+    "id": 2,
+    "name": "new_search",
+    "type": "STANDARD"
+   },
+   "enabled": false,
+   "django_id": 4,
+   "feature_segment": null,
+   "featurestate_uuid": "4872fff5-1036-412e-85b2-534f4cd0a4ab",
+   "feature_state_value": null,
+   "multivariate_feature_state_values": []
+  },
+  {
+   "feature": {
+    "id": 3,
+    "name": "banner_text",
+    "type": "STANDARD"
+   },
+   "enabled": true,
+   "django_id": 6,
+   "feature_segment": null,
+   "featurestate_uuid": "82192a7c-9898-4017-a2b1-48a87022e96c",
+   "feature_state_value": "Black Friday 90% off!!",
+   "multivariate_feature_state_values": []
+  }
+ ],
+ "identity_overrides": [],
+ "name": "Production",
+ "allow_client_traits": true,
+ "updated_at": "2026-11-23T11:04:08.884475+00:00",
+ "hide_sensitive_data": false,
+ "hide_disabled_flags": null,
+ "use_identity_composite_key_for_hashing": true,
+ "use_identity_overrides_in_local_eval": true
+}

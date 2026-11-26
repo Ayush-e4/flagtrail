@@ -13,6 +13,7 @@ import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -38,7 +39,10 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 
 def _blob(value: object) -> bytes:
     # An attacker editing rows by hand may turn BLOBs into TEXT; read either.
-    return value.encode() if isinstance(value, str) else bytes(value)  # type: ignore[arg-type]
+    if isinstance(value, str):
+        return value.encode()
+    assert isinstance(value, (bytes, bytearray, memoryview))
+    return bytes(value)
 
 
 @dataclass(frozen=True)
@@ -90,7 +94,7 @@ class SQLiteStore:
 
     def count(self) -> int:
         with self._lock:
-            return self._db.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+            return int(self._db.execute("SELECT COUNT(*) FROM entries").fetchone()[0])
 
     def next_seq(self) -> int:
         with self._lock:
@@ -145,7 +149,16 @@ class SQLiteStore:
             ).fetchone()
         return row[0] if row else None
 
-    def execute(self, sql: str, args: tuple = ()) -> list[tuple]:
+    def backup_to(self, path: str | Path) -> None:
+        """Consistent online copy of the database (SQLite backup API)."""
+        dst = sqlite3.connect(str(path))
+        try:
+            with self._lock:
+                self._db.backup(dst)
+        finally:
+            dst.close()
+
+    def execute(self, sql: str, args: tuple[Any, ...] = ()) -> list[tuple[Any, ...]]:
         """Raw access, used by tests and the tamper demo to play the attacker."""
         with self._lock:
             return self._db.execute(sql, args).fetchall()

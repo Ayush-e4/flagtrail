@@ -72,9 +72,11 @@ def _encode_number(x: float) -> str:
         return "0"  # also covers -0.0
     sign = "-" if x < 0 else ""
     # repr() gives the shortest digit string that round-trips, as JS does.
-    digits_tuple, exponent = Decimal(repr(abs(x))).as_tuple()[1:]
-    digits = "".join(map(str, digits_tuple)).rstrip("0") or "0"
-    exponent += len("".join(map(str, digits_tuple))) - len(digits)
+    parsed = Decimal(repr(abs(x))).as_tuple()
+    assert isinstance(parsed.exponent, int)  # finite, checked above
+    all_digits = "".join(map(str, parsed.digits))
+    digits = all_digits.rstrip("0") or "0"
+    exponent = parsed.exponent + len(all_digits) - len(digits)
     k = len(digits)
     n = exponent + k  # value = 0.digits * 10**n
     if k <= n <= 21:

@@ -1,0 +1,119 @@
+{
+ "id": 1,
+ "api_key": "test-env-key",
+ "project": {
+  "id": 1,
+  "name": "Explore Project",
+  "organisation": {
+   "id": 1,
+   "name": "Explore Org",
+   "feature_analytics": false,
+   "stop_serving_flags": false,
+   "persist_trait_data": true
+  },
+  "hide_disabled_flags": false,
+  "segments": [
+   {
+    "id": 1,
+    "name": "beta_users",
+    "rules": [
+     {
+      "type": "ALL",
+      "rules": [
+       {
+        "type": "ANY",
+        "rules": [],
+        "conditions": [
+         {
+          "operator": "EQUAL",
+          "value": "beta",
+          "property_": "plan"
+         }
+        ]
+       }
+      ],
+      "conditions": []
+     }
+    ],
+    "feature_states": []
+   }
+  ],
+  "enable_realtime_updates": false,
+  "server_key_only_feature_ids": []
+ },
+ "feature_states": [
+  {
+   "feature": {
+    "id": 1,
+    "name": "checkout_v2",
+    "type": "STANDARD"
+   },
+   "enabled": false,
+   "django_id": 1,
+   "feature_segment": null,
+   "featurestate_uuid": "ff6fcacb-c452-4fb3-afe0-afe9b5315071",
+   "feature_state_value": null,
+   "multivariate_feature_state_values": []
+  },
+  {
+   "feature": {
+    "id": 2,
+    "name": "new_search",
+    "type": "STANDARD"
+   },
+   "enabled": false,
+   "django_id": 3,
+   "feature_segment": null,
+   "featurestate_uuid": "a6e3a0f4-2473-4a47-a137-4dac1a7f8474",
+   "feature_state_value": null,
+   "multivariate_feature_state_values": []
+  },
+  {
+   "feature": {
+    "id": 3,
+    "name": "banner_text",
+    "type": "STANDARD"
+   },
+   "enabled": false,
+   "django_id": 5,
+   "feature_segment": null,
+   "featurestate_uuid": "59e63f7d-3d59-4aaa-aa13-01707264cb66",
+   "feature_state_value": null,
+   "multivariate_feature_state_values": []
+  }
+ ],
+ "identity_overrides": [
+  {
+   "identifier": "user-42",
+   "environment_api_key": "test-env-key",
+   "created_date": "2026-11-23T11:03:51.290454+00:00",
+   "identity_features": [
+    {
+     "feature": {
+      "id": 2,
+      "name": "new_search",
+      "type": "STANDARD"
+     },
+     "enabled": true,
+     "django_id": 7,
+     "feature_segment": null,
+     "featurestate_uuid": "3f71ede1-0ce2-4485-a11b-b0d2688b187d",
+     "feature_state_value": null,
+     "multivariate_feature_state_values": []
+    }
+   ],
+   "identity_traits": [],
+   "identity_uuid": "f1b9aaf6-7ef6-4857-acb7-36962a8c36c8",
+   "django_id": 1,
+   "dashboard_alias": null,
+   "composite_key": "test-env-key_user-42"
+  }
+ ],
+ "name": "Development",
+ "allow_client_traits": true,
+ "updated_at": "2026-11-23T11:03:51.357618+00:00",
+ "hide_sensitive_data": false,
+ "hide_disabled_flags": null,
+ "use_identity_composite_key_for_hashing": true,
+ "use_identity_overrides_in_local_eval": true
+}
