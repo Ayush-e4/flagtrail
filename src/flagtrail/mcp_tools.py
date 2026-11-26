@@ -11,9 +11,10 @@ from __future__ import annotations
 import json
 import urllib.error
 import urllib.parse
-from typing import Any
+from typing import Any, ClassVar
 
 from . import http, posture
+from .attest import verify_attestation
 from .ledger import (
     Checkpoint,
     ProofError,
@@ -132,10 +133,38 @@ class Tools:
     def get_entry(self, seq: int) -> dict[str, Any]:
         return dict(self.client.get(f"/api/entries/{int(seq)}"))
 
+    NO_TRUST: ClassVar[dict[str, Any]] = {
+        "verified": False, "reason": "no pinned trust: set FLAGTRAIL_ORIGIN and "
+        "FLAGTRAIL_TRUSTED_KEYS for the MCP server (the values `flagtrail init` printed)"}
+
+    def proven_flag_timeline(self, environment: str, flag: str, start: str,
+                             end: str | None = None) -> dict[str, Any]:
+        """Fetch an attestation and check it here: the flag's complete served history."""
+        if not self.verifiers or not self.origin:
+            return dict(self.NO_TRUST)
+        try:
+            bundle = self.client.get("/api/attest", environment=environment, flag=flag,
+                                     **{"from": start, "to": end})
+        except TrailAPIError as exc:
+            if exc.code not in (404, 422):
+                raise
+            return {"verified": False, "reason": str(exc)}
+        try:
+            if bundle.get("origin") != self.origin:
+                raise ProofError(f"attestation is for log {bundle.get('origin')!r}")
+            result = verify_attestation(bundle, *self.verifiers)
+            witnessed, note = self._witnessed(bundle["checkpoint"])
+        except (ProofError, ValueError, TrailAPIError, AttributeError, TypeError, KeyError) as exc:
+            return {"verified": False, "reason": f"ATTESTATION REJECTED: {exc}"}
+        meaning = ("every entry from the snapshot before the window to the end of it was checked; "
+                   + ("the timeline is complete" if result["complete"] else
+                      "the timeline is NOT complete, see problems"))
+        meaning += "" if witnessed else f". Not witnessed: {note}"
+        return {"verified": True, "witnessed": witnessed, **result, "meaning": meaning}
+
     def verify_entry(self, seq: int) -> dict[str, Any]:
         if not self.verifiers or not self.origin:
-            return {"verified": False, "reason": "no pinned trust: set FLAGTRAIL_ORIGIN and "
-                    "FLAGTRAIL_TRUSTED_KEYS for the MCP server (the values `flagtrail init` printed)"}
+            return dict(self.NO_TRUST)
         try:
             bundle = self.client.get(f"/api/entries/{int(seq)}/proof")
         except TrailAPIError as exc:

@@ -41,6 +41,7 @@ class EnvState:
     hash: str
     state: dict[str, Any]
     seq: int
+    disclosable: bool = True  # False: a v1 entry, so record one v2 baseline for attestations
 
 
 class Recorder:
@@ -70,7 +71,8 @@ class Recorder:
         """Rebuild in-memory state from the trail itself after a restart."""
         for e in self.ledger.entries():
             if e.kind == SNAPSHOT:
-                self.states[e.data["environment_id"]] = EnvState(e.data["state_hash"], e.data["state"], e.seq)
+                self.states[e.data["environment_id"]] = EnvState(
+                    e.data["state_hash"], e.data["state"], e.seq, e.salted is not None)
             elif e.kind == "flagsmith.audit" and e.data.get("audit_id") is not None:
                 self.audit_ids[e.data["audit_id"]] = e.data
             if isinstance(e.data, dict) and e.data.get("body_sha256"):
@@ -173,7 +175,7 @@ class Recorder:
             last = self.states.get(env.id)
             fresh = [r for r in self.explained.pop(env.id, [])
                      if r.at >= time.monotonic() - self.explain_window]
-            if last and last.hash == h:
+            if last and last.hash == h and last.disclosable:
                 self._late(env.id, fresh)
                 return None
             changes = snap.diff(last.state if last else None, state)
@@ -185,7 +187,7 @@ class Recorder:
                 "state_hash": h, "state": state, "changes": changes,
                 "explained_by": [r.seq for r in used], "previous": last.seq if last else None,
             })
-            self.states[env.id] = EnvState(h, state, entry.seq)
+            self.states[env.id] = EnvState(h, state, entry.seq, entry.salted is not None)
             if last and silent:
                 self.suspects.append(Suspect(entry.seq, env.id, time.monotonic() + self.grace, silent))
             if last and used:

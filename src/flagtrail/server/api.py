@@ -10,15 +10,16 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.params import Depends
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import incident, queries
+from .. import attest, incident, queries
 from ..attacks import ATTACKS, run_attack
-from ..ledger import inclusion_bundle
+from ..ledger import disclose, inclusion_bundle
 from ..ledger.proofs import ProofError
 from ..runtime import Runtime
 from .status import metrics, status
 
 MAX_ATTACK_DB_BYTES = 256 * 1024 * 1024  # the gallery copies the trail; keep that bounded
 TEXT = Query(max_length=500)
+REVEAL = Query(None, max_length=50)  # at most 50 paths
 
 
 def _one_at_a_time(lock: threading.Lock, what: str) -> None:
@@ -27,7 +28,7 @@ def _one_at_a_time(lock: threading.Lock, what: str) -> None:
 
 
 def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
-    export_lock, attack_lock = threading.Lock(), threading.Lock()
+    export_lock, attack_lock, attest_lock = threading.Lock(), threading.Lock(), threading.Lock()
 
     @app.get("/metrics", response_class=PlainTextResponse, dependencies=guarded)
     def prometheus() -> str:
@@ -66,9 +67,14 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
         return e.to_dict()
 
     @app.get("/api/entries/{seq}/proof", dependencies=guarded)
-    def proof(seq: int) -> JSONResponse:
+    def proof(seq: int, reveal: list[str] | None = REVEAL) -> JSONResponse:
+        """``reveal`` (repeatable): disclose only these paths of the entry's data."""
         try:
-            bundle = inclusion_bundle(rt.ledger, seq)
+            paths = [disclose.parse_path(p[:500]) for p in reveal] if reveal else None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        try:
+            bundle = inclusion_bundle(rt.ledger, seq, paths)
         except ProofError as exc:
             raise HTTPException(404, str(exc)) from exc
         return JSONResponse(bundle, headers={
@@ -94,6 +100,24 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
         if result is None:
             raise HTTPException(404, "no snapshot of that environment at one of those times")
         return result
+
+    @app.get("/api/attest", dependencies=guarded)
+    def attestation(environment: str = TEXT, flag: str = Query(max_length=500),
+                    start: str = Query(alias="from", max_length=64),
+                    end: str | None = Query(None, alias="to", max_length=64),
+                    segments: bool = False, identities: bool = False) -> JSONResponse:
+        _one_at_a_time(attest_lock, "attestation")
+        try:
+            bundle = attest.attestation(rt.ledger, environment, flag, start, end,
+                                        segments=segments, identities=identities)
+        except ProofError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            attest_lock.release()
+        return JSONResponse(bundle, headers={
+            "Content-Disposition": 'attachment; filename="flagtrail-attestation.json"'})
 
     @app.get("/api/flags/{flag}/history", dependencies=guarded)
     def history(flag: str, environment: str | None = Query(None, max_length=500),

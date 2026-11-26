@@ -12,6 +12,7 @@
 
 import { readFileSync } from "node:fs";
 
+import { ATTESTATION_FORMAT, type AttestationResult, verifyAttestation } from "./attest.js";
 import { type ConsistencyResult, type InclusionResult, verifyBundle } from "./bundles.js";
 import { encodeHex } from "./encoding.js";
 import { FlagtrailError } from "./errors.js";
@@ -21,8 +22,9 @@ import { runWitness } from "./witness-cli.js";
 const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [--key <key> ...]
                         --origin <log origin> [--json]
 
-Verifies a flagtrail inclusion or consistency proof bundle against one or
-more trusted verifier keys (name+keyid+base64key). Use "-" to read stdin.`;
+Verifies a flagtrail inclusion proof, consistency proof or attestation against
+one or more trusted verifier keys (name+keyid+base64key). Use "-" to read stdin.
+An attestation that verifies but is incomplete exits 1.`;
 
 interface Args {
   file: string;
@@ -79,6 +81,7 @@ function describe(result: InclusionResult | ConsistencyResult): string[] {
       `  root:       ${encodeHex(cp.root)}`,
       `  signed by:  ${signers(cp.verifiedBy)}`,
       `  data:       ${JSON.stringify(entry["data"] ?? null)}`,
+      ...result.redacted.map((r) => `  withheld:   ${r.hidden} field(s) of ${r.path.join(".") || "(top level)"}`),
     ];
   }
   return [
@@ -89,6 +92,32 @@ function describe(result: InclusionResult | ConsistencyResult): string[] {
     `  new root:   ${encodeHex(result.new.root)}`,
     `  signed by:  ${signers(result.new.verifiedBy)}`,
   ];
+}
+
+function describeAttestation(r: AttestationResult): string[] {
+  const env = `${JSON.stringify(r.environment.project)} / ${JSON.stringify(r.environment.name)} (id ${JSON.stringify(r.environment.id)})`;
+  return [
+    `✓ signed history of ${JSON.stringify(r.flag)} in ${env}`,
+    `  from ${r.covers.from} until ${r.covers.logEnd ? "the end of the signed log" : r.covers.to}, `
+      + `${r.entriesChecked} consecutive entries checked`,
+    ...r.timeline.map((p) => {
+      const { seq, at, disclosed, withheld_fields: hidden, ...shown } = p;
+      if (!disclosed) return `  #${seq} ${at.slice(0, 19)}  (not disclosed)`;
+      return `  #${seq} ${at.slice(0, 19)}  ${JSON.stringify(shown)}${hidden ? `  [${String(hidden)} field(s) withheld]` : ""}`;
+    }),
+    ...(r.alertsInPeriod ? [`  ! ${r.alertsInPeriod} alert(s) were raised in this period (contents withheld; ask the operator)`] : []),
+    ...r.problems.map((p) => `✗ ${JSON.stringify(p).slice(1, -1)}`),
+    r.complete ? "✓ complete: no change to this flag in that period was left out" : "✗ INCOMPLETE",
+  ];
+}
+
+function isAttestation(text: string): boolean {
+  try {
+    const v: unknown = JSON.parse(text);
+    return typeof v === "object" && v !== null && (v as Record<string, unknown>)["format"] === ATTESTATION_FORMAT;
+  } catch {
+    return false;
+  }
 }
 
 function main(argv: readonly string[]): number {
@@ -107,10 +136,15 @@ function main(argv: readonly string[]): number {
     return 2;
   }
   try {
+    if (isAttestation(text)) {
+      const r = verifyAttestation(text, args.keys, { origin: args.origin });
+      console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "attestation", ...r }) : describeAttestation(r).join("\n"));
+      return r.complete ? 0 : 1;
+    }
     const result = verifyBundle(text, args.keys, { origin: args.origin });
     if (args.json) {
       const summary = result.kind === "inclusion"
-        ? { ok: true, kind: result.kind, origin: result.checkpoint.origin, index: result.index, tree_size: result.treeSize, entry: result.entry }
+        ? { ok: true, kind: result.kind, origin: result.checkpoint.origin, index: result.index, tree_size: result.treeSize, entry: result.entry, redacted: result.redacted }
         : { ok: true, kind: result.kind, origin: result.origin, old_size: result.oldSize, new_size: result.newSize };
       console.log(JSON.stringify(summary));
     } else {

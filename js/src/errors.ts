@@ -12,7 +12,9 @@ export type ErrorCode =
   | "INDEX_MISMATCH"
   | "ORIGIN_MISMATCH"
   | "INCLUSION_FAILED"
-  | "CONSISTENCY_FAILED";
+  | "CONSISTENCY_FAILED"
+  | "DISCLOSURE_REJECTED"
+  | "ATTESTATION_REJECTED";
 
 export class FlagtrailError extends Error {
   readonly code: ErrorCode;

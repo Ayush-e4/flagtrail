@@ -95,13 +95,12 @@ def test_watcher_detects_own_tampering(runtime):
 
 
 def test_watcher_refuses_to_seal_rewritten_history(runtime):
+    from flagtrail.attacks import _read, _store
     from flagtrail.ledger.merkle import leaf_hash
     runtime.recorder.snapshot_all()
     runtime.watcher.seal()
-    row = runtime.ledger.store.get(0)
-    body = row.body.replace(b"Development", b"Developmenx")
-    runtime.ledger.store.execute("UPDATE entries SET body = ?, leaf_hash = ? WHERE seq = 0",
-                                 (body, leaf_hash(body)))
+    body, data = _read(runtime.ledger.store, 0)  # rewrite entry 0 with fresh, valid hashes
+    _store(runtime.ledger.store, 0, body["at"], body["kind"], {**data, "environment": "x"}, 2)
     runtime.ledger.tree = type(runtime.ledger.tree)(leaf_hash(r.body) for r in runtime.ledger.store.rows())
     runtime.ledger.append("x", {})
     assert runtime.watcher.seal() is None and runtime.watcher.sealing_blocked

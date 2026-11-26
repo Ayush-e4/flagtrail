@@ -121,7 +121,9 @@ test("inclusion: entry must be a JSON object, seq must be the number index", () 
   assert.throws(() => ft.verifyInclusionBundle(makeInclusion(['{"seq":"0"}'], 0), KEY), proofError("INDEX_MISMATCH"));
   assert.throws(() => ft.verifyInclusionBundle(makeInclusion(['{"seq":0}', '{"seq":true}'], 1), KEY),
     proofError("INDEX_MISMATCH"));
-  assert.equal(ft.verifyInclusionBundle(makeInclusion(['{"seq":0}', '{"seq":1}', '{"seq":2}'], 2), KEY).index, 2);
+  assert.equal(ft.verifyInclusionBundle(makeInclusion(['{"seq":0,"v":1}', '{"seq":1,"v":1}', '{"seq":2,"v":1}'], 2), KEY).index, 2);
+  assert.throws(() => ft.verifyInclusionBundle(makeInclusion(['{"seq":0}'], 0), KEY), proofError("UNSUPPORTED_FORMAT"));
+  assert.throws(() => ft.verifyInclusionBundle(makeInclusion(['{"seq":0,"v":3}'], 0), KEY), proofError("UNSUPPORTED_FORMAT"));
 });
 
 test("inclusion: origins must agree", () => {

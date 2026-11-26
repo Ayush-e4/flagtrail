@@ -5,6 +5,7 @@ JSON, and anchors that keep copies of every checkpoint out of reach of
 whoever controls the database.
 """
 
+from . import disclose
 from .anchors import (
     Anchor,
     AnchorRecord,
@@ -15,7 +16,8 @@ from .anchors import (
 )
 from .audit import Finding, Report, audit
 from .canonical import canonicalize
-from .log import Entry, Ledger, TamperDetected
+from .entry import Entry
+from .log import Ledger, TamperDetected
 from .merkle import MerkleTree, verify_consistency, verify_inclusion
 from .note import Checkpoint, Signer, Verifier
 from .proofs import (
@@ -32,6 +34,6 @@ __all__ = [
     "Anchor", "AnchorRecord", "AnchorUnavailable", "Checkpoint", "DirectoryAnchor", "Entry",
     "Finding", "GitAnchor", "Ledger", "MerkleTree", "ProofError", "Report", "SQLiteStore", "Signer",
     "TamperDetected", "Verifier", "WebhookAnchor", "WitnessFile", "audit", "canonicalize",
-    "consistency_bundle", "inclusion_bundle", "verify_consistency", "verify_consistency_bundle",
-    "verify_inclusion", "verify_inclusion_bundle",
+    "consistency_bundle", "disclose", "inclusion_bundle", "verify_consistency",
+    "verify_consistency_bundle", "verify_inclusion", "verify_inclusion_bundle",
 ]

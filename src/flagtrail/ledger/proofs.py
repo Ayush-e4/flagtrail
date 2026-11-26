@@ -1,7 +1,8 @@
 """Portable proofs: hand an auditor one JSON file, they verify it offline.
 
 An inclusion bundle proves "this exact record is entry N of the log signed by
-key K", without revealing any other entry. A consistency bundle proves "the
+key K", without revealing any other entry. For a v2 entry it can also leave
+out parts of the record itself (``reveal``, see ``disclose.py``). A consistency bundle proves "the
 log at size M is an untouched prefix of the log at size N".
 """
 
@@ -9,8 +10,10 @@ from __future__ import annotations
 
 import base64
 import json
+from collections.abc import Sequence
 from typing import Any
 
+from . import disclose
 from .canonical import canonicalize
 from .log import Ledger
 from .merkle import HASH_SIZE, leaf_hash, verify_consistency, verify_inclusion
@@ -58,11 +61,22 @@ def _covering_checkpoint(ledger: Ledger, size: int) -> tuple[str, Checkpoint]:
     raise ProofError(f"no checkpoint covers entry {size - 1} yet; seal the log first")
 
 
-def inclusion_bundle(ledger: Ledger, seq: int) -> dict[str, Any]:
+def inclusion_bundle(ledger: Ledger, seq: int,
+                     reveal: Sequence[disclose.Path] | None = None) -> dict[str, Any]:
+    """``reveal``: paths into the entry's data to disclose (None: all of it).
+    Only v2 entries can hide anything."""
     entry = ledger.get(seq)
     if entry is None:
         raise ProofError(f"no entry {seq}")
+    if reveal is not None and entry.salted is None:
+        raise ProofError(f"entry {seq} predates selective disclosure (format v1): it can only "
+                         "be proven whole")
     note, cp = _covering_checkpoint(ledger, seq + 1)
+    extra: dict[str, Any] = {}
+    if entry.salted is not None:
+        shown: list[str] = []
+        disclose.commit(entry.salted, reveal, shown)
+        extra["disclosures"] = shown
     return {
         "format": INCLUSION_FORMAT,
         "origin": cp.origin,
@@ -71,11 +85,15 @@ def inclusion_bundle(ledger: Ledger, seq: int) -> dict[str, Any]:
         "entry": entry.body.decode(),
         "proof": _b64(ledger.tree.inclusion_proof(seq, cp.size)),
         "checkpoint": note,
+        **extra,
     }
 
 
 def verify_inclusion_bundle(bundle: dict[str, Any], *verifiers: Verifier) -> dict[str, Any]:
-    """Return the proven entry, or raise ProofError (and only ProofError)."""
+    """Return the proven entry, or raise ProofError (and only ProofError).
+
+    For a v2 entry, ``data`` holds only what the bundle discloses, and
+    ``redacted`` lists every place members were withheld ([] if none)."""
     try:
         return _verify_inclusion(bundle, verifiers)
     except ProofError:
@@ -107,7 +125,19 @@ def _verify_inclusion(bundle: dict[str, Any], verifiers: tuple[Verifier, ...]) -
         raise ProofError("entry index does not match the proof")
     if not verify_inclusion(leaf_hash(body), index, cp.size, _unb64(bundle["proof"]), cp.root):
         raise ProofError("inclusion proof does not match the signed checkpoint")
-    return entry
+    version = entry.get("v")
+    if type(version) is not int or version not in (1, 2):
+        raise ProofError(f"unsupported entry format {version!r}")
+    disclosures = bundle.get("disclosures", [])  # absent means none; present must be a list
+    if version == 1:
+        if disclosures != [] or not isinstance(disclosures, list):
+            raise ProofError("a v1 entry has no disclosures")
+        return entry
+    try:
+        view, redacted = disclose.open_view(entry.get("data"), disclosures)
+    except disclose.DisclosureError as exc:
+        raise ProofError(f"disclosures rejected: {exc}") from exc
+    return {**entry, "data": view, "redacted": redacted}
 
 
 def consistency_bundle(ledger: Ledger, old_note: str, new_note: str | None = None) -> dict[str, Any]:

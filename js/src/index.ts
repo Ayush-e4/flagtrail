@@ -48,6 +48,14 @@ export {
   type InclusionResult,
   type VerifyOptions,
 } from "./bundles.js";
+export { openView, disclosureDigest, SALT_BYTES, type Redaction } from "./disclose.js";
+export {
+  ATTESTATION_FORMAT,
+  MAX_ATTESTED_ENTRIES,
+  verifyAttestation,
+  type AttestationResult,
+  type TimelinePoint,
+} from "./attest.js";
 export { witnessCheckpoint, type WitnessCode, type WitnessInput, type WitnessResult } from "./witness.js";
 export { decodeBase64, decodeHex, encodeBase64, encodeHex } from "./encoding.js";
 export { CanonicalizationError, FlagtrailError, NoteError, ProofError, type ErrorCode } from "./errors.js";

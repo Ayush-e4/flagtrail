@@ -28,6 +28,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `what_changed(environment, start, end?)` | Incident starting point: every served change in a window, plus reports and alerts |
 | `get_entry(seq)` | One entry in full |
 | `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
+| `proven_flag_timeline(environment, flag, start, end?)` | Was a flag on or off over a period? Every change to it, checked locally against a signed attestation. Only trust `complete: true` |
 
 Without MCP, use the CLI on a host that has the trail, or a copy of it:
 
@@ -99,6 +100,17 @@ report, or anything in `alerts`, is the lead to follow. Then use
 Call `state_at("Production", T)`. The answer is the latest snapshot at or
 before T. Quote `snapshot_at`, because the state is as of that snapshot.
 Verify `snapshot_seq` if the answer goes into a report.
+
+### "Was flag X on during the incident?"
+
+Call `proven_flag_timeline(environment, X, start, end)`. Each point in the
+`timeline` is a state the flag held from that `at` until the next point.
+With `complete: true`, no change in the period was left out. With
+`complete: false`, report the `problems` and don't claim the timeline is
+whole. The timeline covers the environment-level state only:
+`withheld_fields` counts hidden fields such as segment or identity overrides.
+`reason` mentioning "format v1" means the period starts before this trail
+supported attestations, so use `flag_history` instead.
 
 ### An alert fired
 

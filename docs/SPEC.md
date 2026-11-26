@@ -1,4 +1,4 @@
-# flagtrail log format, v1
+# flagtrail log format (entry formats v1 and v2)
 
 This is the wire format every flagtrail implementation (Python, TypeScript)
 must agree on byte for byte. Test vectors live in `tests/vectors/`.
@@ -13,7 +13,7 @@ An entry is a JSON object, encoded with **RFC 8785 (JCS)** canonical JSON:
 
 | field | type | meaning |
 |---|---|---|
-| `v` | int | format version, always `1` |
+| `v` | int | entry format: `1` (data in the body) or `2` (data committed, section 1a) |
 | `seq` | int | 0-based position in the log; must equal the leaf index |
 | `at` | string | UTC time the entry was recorded, `YYYY-MM-DDTHH:MM:SS.ffffffZ` |
 | `kind` | string | event type, for example `flag.updated`, `snapshot`, `audit` |
@@ -22,6 +22,33 @@ An entry is a JSON object, encoded with **RFC 8785 (JCS)** canonical JSON:
 The **entry body** is the canonical UTF-8 bytes. Integers must be within
 ±(2^53−1), unless their decimal text is already the canonical form of an
 IEEE-754 double. NaN and Infinity are rejected.
+
+A log may hold both formats: a trail created before v2 keeps its v1 entries,
+and writes v2 from then on. Verifiers reject any other `v`.
+
+## 1a. Format v2: committed data (selective disclosure)
+
+In a v2 entry, `data` holds a **commitment** to the payload instead of the
+payload. Each object member and array element is replaced by the digest of a
+**disclosure**, recursively:
+
+| payload | commitment | disclosure of one member |
+|---|---|---|
+| object `{k: v, ...}` | `{"_sd": [digest, ...]}`, digests sorted ascending | `JCS([salt, k, commit(v)])` |
+| array `[v, ...]` | `{"_sdl": [digest, ...]}`, in order | `JCS([salt, commit(v)])` |
+| string, number, boolean, null | itself | (none: it sits in its parent's disclosure) |
+
+* `digest = base64 std (padded) of SHA-256(disclosure)`; `salt = base64 std of 16 random bytes`, fresh for every member.
+* A disclosure is a JSON string in canonical form. Revealing a member reveals
+  its key and its child's commitment; revealing a nested value needs the
+  disclosures of every member above it.
+* The writer keeps the salted payload beside the entry (not hashed), so it can
+  recompute any disclosure. The audit recommits it and compares the result with
+  the body; a mismatch is `ENTRY_MODIFIED`.
+
+**What stays visible:** `v`, `seq`, `at` and `kind`, plus the number of members of
+each revealed object and the length of each revealed array. Hidden members are
+salted digests and can't be guessed.
 
 ## 2. Merkle tree (RFC 9162, section 2.1)
 
@@ -72,9 +99,13 @@ The origin is a schema-less URL-like string that names the log, such as
   "tree_size": 10,
   "entry": "<canonical entry body as a string>",
   "proof": ["<base64 hash>", "..."],
-  "checkpoint": "<signed note>"
+  "checkpoint": "<signed note>",
+  "disclosures": ["<disclosure>", "..."]
 }
 ```
+
+`disclosures` is for v2 entries only: the ones this bundle reveals. Absent means
+none; if present, it must be a list (and empty for a v1 entry).
 
 To verify it:
 1. The checkpoint must carry a valid trusted signature.
@@ -82,6 +113,49 @@ To verify it:
 3. `entry.seq == index`, and `tree_size` must equal the checkpoint size.
 4. The RFC 9162 inclusion check of `leaf_hash(entry)` at `index` must pass
    against the checkpoint root.
+5. For a v2 entry, open the disclosures against `entry.data`. Every disclosure
+   must be canonical, well-shaped (`[salt, key, value]` under `_sd`,
+   `[salt, value]` under `_sdl`), given once, and used exactly once. Each
+   commitment node must be exactly `{"_sd": [...]}` or `{"_sdl": [...]}` with
+   32-byte digests, and `_sd` lists must be strictly ascending. The result is the
+   revealed data plus, for each node with withheld members, `{path, hidden}`.
+   An array with withheld elements is shown as an object keyed by index.
+
+### Attestation: `flagtrail-attestation-v1`
+
+One flag's served history over a period, without revealing anything else.
+
+```json
+{
+  "format": "flagtrail-attestation-v1",
+  "origin": "...", "tree_size": 120, "checkpoint": "<signed note>",
+  "environment_id": 2, "flag": "kill_switch",
+  "window": {"from": "<time>", "to": "<time or null>"},
+  "entries": [{"index": 40, "entry": "<v2 body>", "proof": ["..."], "disclosures": ["..."]}, "..."]
+}
+```
+
+The entries are consecutive and all v2. The first is a `flagsmith.snapshot` of
+the environment, the last before `window.from`. They run to the first entry
+after `window.to`, or to the end of the signed log. Snapshots of the
+environment disclose `environment`, `environment_id`, `project` and the flag's
+`enabled`, `value`, `type` and `variants`, plus `segment_overrides` and
+`identity_overrides` only if asked. Other snapshots disclose only
+`environment_id`.
+
+To verify it: check each entry as an inclusion bundle against the one
+checkpoint and require consecutive indices. Then walk the snapshots of the
+environment to build the flag's timeline, keeping a point only when the
+disclosed state (compared as canonical JSON) differs from the previous one. The
+attestation is **complete** only if all of these hold:
+
+* every snapshot discloses its environment;
+* every snapshot of this environment discloses the flag with `enabled` and `value`;
+* timestamps never go backwards;
+* the entries cover the window.
+
+Anything short of that is reported, not ignored. Verifiers also count the `flagtrail.alert`
+entries in the period; their contents stay hidden.
 
 ### Consistency: `flagtrail-consistency-v1`
 
@@ -111,7 +185,11 @@ so the two can never disagree on an input:
 * `index`, `tree_size` or `seq` values that aren't true non-negative integers
   (no booleans and no `7.0`);
 * a consistency proof from size 0 whose old root isn't `SHA-256("")`;
-* Ed25519 signatures that fail strict RFC 8032 verification (no ZIP-215 leniency).
+* Ed25519 signatures that fail strict RFC 8032 verification (no ZIP-215 leniency);
+* an entry `v` other than 1 or 2, and any disclosure that breaks section 5, step 5.
+
+`tests/vectors/disclosure.json` pins both verifiers to the same v2 behaviour,
+including inputs they must reject.
 
 Any malformed input yields the verifier's proof error type, never an unrelated exception.
 

@@ -36,6 +36,8 @@ serves, in an append-only log that can't be changed without detection.
 | | swap the signing key | refuses to start: the key isn't one of `FLAGTRAIL_TRUSTED_KEYS` |
 | Runs **a hostile Flagsmith** | redirect or paginate the API token to another host | refused: the token only goes to the exact configured origin, and redirects are never followed |
 | | send huge, endless or malformed responses | response, page and type limits |
+| Receives **a proof or attestation** from you | read other flags, environments, actors or customers in it | only what you disclose is readable; everything else is salted SHA-256 digests (format v2) |
+| | hide or alter a change in an attestation they forward | fails: every entry is proven, consecutive and against one signed checkpoint; a withheld flag makes it incomplete |
 | Puts **attacker-controlled text** in flag names or audit messages | inject terminal escapes, fake log lines, Slack pings or links | escaped everywhere it is shown |
 
 The signing key is the root of trust. Verification never trusts anything that
@@ -135,6 +137,19 @@ plan around them.
   environment to feature versioning (v2) does this. In strict mode such an
   action raises `HIDDEN_WRITE`, which is accurate because nothing attributes the
   write. Make such switches before starting flagtrail, or expect one alert.
+- **Selective disclosure hides values, not shape.** A partial proof shows each
+  entry's kind and time, how many fields each revealed object has, and how
+  long each revealed list is. An attestation also shows when each environment
+  changed (not what), and how many alerts were raised in the period (not which).
+  The trail's database still holds everything in the clear. Disclosure
+  protects the proofs you hand out, not the host.
+- **Attestations cover what flagtrail observed.** A flag flipped and reverted
+  within one poll interval doesn't appear in the timeline. Strict mode alerts on
+  it, and the attestation counts that alert, but doesn't show it.
+- **Entries written before format v2** can't be partly disclosed. After an
+  upgrade, each environment gets one fresh snapshot in the new format, and
+  attestations can start from it. Earlier periods can only be proven in full
+  (`flagtrail prove`, `export`). v2 entries take about three times the space.
 - **Denial of service** against the webhook receiver is left to your proxy.
   Unsigned requests are rejected cheaply, and every body is size-capped.
 

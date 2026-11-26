@@ -25,7 +25,8 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     signer = deterministic_signer()
     with tempfile.TemporaryDirectory() as tmp:
-        ledger = Ledger.open(Path(tmp) / "v.db", origin="vectors.flagtrail.dev/v1", signer=signer)
+        ledger = Ledger.open(Path(tmp) / "v.db", origin="vectors.flagtrail.dev/v1", signer=signer,
+                             format_version=1)
         for i in range(7):
             ledger.append("flag.updated", {"flag": f"f{i}", "enabled": i % 2 == 0, "n": i * 1.5},
                           at=f"2026-11-26T00:00:0{i}.000000Z")
@@ -48,6 +49,10 @@ def main() -> None:
         {"€": 1, "\r": 2, "1": 3, "\U0001f600": 4, "\u0080": 5, "ö": 6, "דּ": 7},
     ]]
     (OUT / "canonical.json").write_text(json.dumps(canon, indent=2, ensure_ascii=False) + "\n")
+    from gen_vectors_v2 import disclosure_vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        v2 = disclosure_vectors(signer, Path(tmp))
+    (OUT / "disclosure.json").write_text(json.dumps(v2, indent=2, ensure_ascii=False) + "\n")
     print(f"wrote vectors to {OUT}")
 
 

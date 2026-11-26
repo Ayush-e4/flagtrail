@@ -52,7 +52,7 @@ def _headline(e: dict[str, Any]) -> str:
         return f"{d.get('actor')}: {d.get('log')}"
     if kind == "flagsmith.snapshot":
         changes = d.get("changes") or []
-        lines = ", ".join(describe(c) for c in changes[:3])
+        lines = ", ".join(describe(c) for c in changes[:3]) or "unchanged (re-recorded)"
         more = f" (+{len(changes) - 3} more)" if len(changes) > 3 else ""
         return f"{d.get('environment')} snapshot: {lines}{more}"
     if kind == "flagtrail.alert":

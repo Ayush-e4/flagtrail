@@ -232,6 +232,37 @@ def test_trail_verifies_and_proofs_check_offline(stack: Stack, tmp_path: Path) -
     assert out.returncode == 0, out.stdout + out.stderr
 
 
+def test_attestation_proves_one_flag_and_nothing_else(stack: Stack, tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+    start_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    key_dev = stack.envs["Development"]["api_key"]
+    for _ in range(2):  # off and on again (or on and off)
+        start = stack.size()
+        fs = stack.v1_state("Development", "new_checkout")
+        stack.fs("PATCH", f"environments/{key_dev}/featurestates/{fs['id']}/",
+                 {"enabled": not fs["enabled"]})
+        stack.wait_for("the change in the trail",
+                       lambda start=start: stack.change_seen(start, "Development", "new_checkout"))
+    size = stack.size()
+    stack.wait_for("the change to be signed", lambda: checkpoint_size() >= size)
+    bundle = in_flagtrail("flagtrail", "attest", "Demo Shop/Development", "new_checkout",
+                          "--from", start_time).stdout
+    for private in ("admin@flagtrail.demo", "maintenance_mode", "banner_text", "Production"):
+        assert private not in bundle, private  # other flags, environments and actors stay hidden
+    (tmp_path / "attestation.json").write_text(bundle)
+    key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
+    out = subprocess.run(["uv", "run", "flagtrail", "check", str(tmp_path / "attestation.json"),
+                          "--key", key, "--origin", "demo.flagtrail.local/flagsmith"],
+                         cwd=ROOT, capture_output=True, text=True)
+    assert out.returncode == 0 and "✓ complete" in out.stdout, out.stdout + out.stderr
+    assert out.stdout.count('"enabled"') >= 3  # the state before, and both changes
+    cli = ROOT / "js/dist/cli.js"
+    if cli.exists() and shutil.which("node") is not None:
+        js = subprocess.run(["node", str(cli), str(tmp_path / "attestation.json"), "--key", key,
+                             "--origin", "demo.flagtrail.local/flagsmith"], capture_output=True, text=True)
+        assert js.returncode == 0 and "✓ complete" in js.stdout, js.stdout + js.stderr
+
+
 def test_tampering_with_the_trail_is_detected(stack: Stack) -> None:
     seq = next(e["seq"] for e in stack.since(0) if e["kind"] == "flagsmith.flag" and e["sealed"])
     in_flagtrail("python", "-c", "import sqlite3, sys; db = sqlite3.connect('/data/trail.db'); "

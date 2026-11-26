@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS entries (
     at        TEXT NOT NULL,
     kind      TEXT NOT NULL,
     body      BLOB NOT NULL,
-    leaf_hash BLOB NOT NULL
+    leaf_hash BLOB NOT NULL,
+    disclosures BLOB
 );
 CREATE INDEX IF NOT EXISTS entries_kind ON entries(kind);
 CREATE INDEX IF NOT EXISTS entries_at ON entries(at);
@@ -58,6 +59,11 @@ class Row:
     kind: str
     body: bytes
     leaf_hash: bytes
+    disclosures: bytes | None = None  # v2 entries: the salted data (see disclose.py)
+
+
+def _row(r: Any) -> Row:
+    return Row(r[0], r[1], r[2], _blob(r[3]), _blob(r[4]), None if r[5] is None else _blob(r[5]))
 
 
 class SQLiteStore:
@@ -71,6 +77,9 @@ class SQLiteStore:
             self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=FULL")
         self._db.executescript(SCHEMA)
+        columns = {r[1] for r in self._db.execute("PRAGMA table_info(entries)")}
+        if "disclosures" not in columns:  # a trail created before format v2
+            self._db.execute("ALTER TABLE entries ADD COLUMN disclosures BLOB")
 
     def close(self) -> None:
         with self._lock:
@@ -96,8 +105,9 @@ class SQLiteStore:
     def append(self, row: Row) -> None:
         with self._lock:
             self._db.execute(
-                "INSERT INTO entries(seq, at, kind, body, leaf_hash) VALUES (?, ?, ?, ?, ?)",
-                (row.seq, row.at, row.kind, row.body, row.leaf_hash),
+                "INSERT INTO entries(seq, at, kind, body, leaf_hash, disclosures) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (row.seq, row.at, row.kind, row.body, row.leaf_hash, row.disclosures),
             )
 
     def count(self) -> int:
@@ -112,13 +122,13 @@ class SQLiteStore:
     def get(self, seq: int) -> Row | None:
         with self._lock:
             r = self._db.execute(
-                "SELECT seq, at, kind, body, leaf_hash FROM entries WHERE seq = ?", (seq,)
+                "SELECT seq, at, kind, body, leaf_hash, disclosures FROM entries WHERE seq = ?", (seq,)
             ).fetchone()
-        return Row(r[0], r[1], r[2], _blob(r[3]), _blob(r[4])) if r else None
+        return _row(r) if r else None
 
     def rows(self, start: int = 0, end: int | None = None, *, kind: str | None = None,
              newest_first: bool = False, limit: int | None = None) -> Iterator[Row]:
-        sql = "SELECT seq, at, kind, body, leaf_hash FROM entries WHERE seq >= ?"
+        sql = "SELECT seq, at, kind, body, leaf_hash, disclosures FROM entries WHERE seq >= ?"
         args: list[object] = [start]
         if end is not None:
             sql += " AND seq < ?"
@@ -133,7 +143,7 @@ class SQLiteStore:
         with self._lock:
             fetched = self._db.execute(sql, args).fetchall()
         for r in fetched:
-            yield Row(r[0], r[1], r[2], _blob(r[3]), _blob(r[4]))
+            yield _row(r)
 
     # -- checkpoints ---------------------------------------------------------
 

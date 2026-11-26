@@ -99,10 +99,38 @@ def test_server_exposes_only_read_only_tools(runtime, api):
     tools = asyncio.run(server.list_tools())
     assert {t.name for t in tools} == {"trail_status", "list_alerts", "recent_changes",
                                         "flag_history", "state_at", "what_changed", "get_entry",
-                                        "verify_entry"}
+                                        "verify_entry", "proven_flag_timeline"}
     assert all(t.annotations.read_only_hint and not t.annotations.destructive_hint for t in tools)
     result = asyncio.run(server.call_tool("verify_entry", {"seq": 1}))
     assert result.is_error is False and '"verified": true' in result.content[0].text
+
+
+def test_proven_flag_timeline(runtime, api):
+    start = runtime.ledger.get(2).at  # after both baseline snapshots
+    r = tools_for(runtime, api).proven_flag_timeline("Production", "checkout_v2", start)
+    assert r["verified"] is True and r["complete"] is True, r
+    assert [p["enabled"] for p in r["timeline"]] == [True, False]
+    assert "Not witnessed" in r["meaning"]
+
+    def lie(path, body):  # the server shows the later state as the earlier one
+        if path == "/api/attest":
+            snaps = [i for i in body["entries"] if i["disclosures"]]
+            snaps[0]["disclosures"] = snaps[-1]["disclosures"]
+        return body
+
+    def hide(path, body):  # or withholds the starting snapshot's environment
+        if path == "/api/attest":
+            body["entries"][0]["disclosures"] = []
+        return body
+
+    for tamper in (lie, hide):
+        r = tools_for(runtime, api, tamper=tamper).proven_flag_timeline("Production", "checkout_v2",
+                                                                       start)
+        assert r["verified"] is False and "REJECTED" in r["reason"], r
+    assert tools_for(runtime, api, keys=[]).proven_flag_timeline("Production", "x", start)[
+        "verified"] is False
+    early = tools_for(runtime, api).proven_flag_timeline("Production", "x", "2000-01-01T00:00:00Z")
+    assert early["verified"] is False and "no signed snapshot" in early["reason"]
 
 
 def test_history_keeps_the_evidence(runtime, api):

@@ -147,14 +147,16 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
 
-`<env>` is an environment id, a name, or `Project/Environment` when several
-projects share a name (every project has a "Production", so a shared name is
-refused rather than mixing projects).
-| `flagtrail prove <seq>` / `check <file>` | Write / check a proof that one entry is in the signed log |
+| `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
+| `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
 | `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
 | `flagtrail mcp` | MCP server for AI agents |
+
+`<env>` is an environment id, a name, or `Project/Environment` when several
+projects share a name (every project has a "Production", so a shared name is
+refused rather than mixing projects).
 
 ## Proofs anyone can check
 
@@ -167,9 +169,40 @@ npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flag
 npx -p flagtrail flagtrail-verify witness --url https://flagtrail.example.com --state prod.witness --key 'flagtrail+…' --origin …
 ```
 
+## Prove one flag, reveal nothing else
+
+An auditor asks: "Was the payments kill switch on in Production during last
+night's incident?" Handing over the trail would answer it, along with every
+other flag, every environment, who changed what, and your customers' identity
+overrides. Instead:
+
+```sh
+flagtrail attest Production payments_kill_switch --from 2026-11-26T01:00Z --to 2026-11-26T03:00Z -o proof.json
+npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flagtrail.example.com/prod
+#  ✓ signed history of "payments_kill_switch" in "Shop" / "Production" (id 7)
+#    #812 2026-11-26T00:41:07  {"enabled":true,"value":null,"type":"STANDARD"}  [1 field(s) withheld]
+#    #840 2026-11-26T02:13:55  {"enabled":false,"value":null,"type":"STANDARD"}  [1 field(s) withheld]
+#  ✓ complete: no change to this flag in that period was left out
+```
+
+Every entry is stored as a commitment: each field is a salted SHA-256
+digest (format v2, [docs/SPEC.md](docs/SPEC.md)). The proof includes every
+entry in the period, each with its own inclusion proof, so the auditor knows
+nothing was left out. But it opens only this flag's `enabled`, `value` and
+`type` in this environment's snapshots, and which environment every other
+snapshot belongs to. Other flags, other environments' names, actors, audit
+messages and overrides stay as digests. Add `--segments` or `--identities` to
+disclose overrides as well. A forged value, a missing entry or a withheld
+change makes the check fail or report the result as incomplete.
+
+`flagtrail prove <seq> --reveal state.flags.checkout.enabled` does the same for
+a single entry. This is selective disclosure with salted hash commitments, not
+a zero-knowledge proof: what is shown is shown in the clear, and what is hidden
+can't be read or guessed.
+
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with eight tools:
+`flagtrail mcp` is a read-only MCP server with nine tools:
 
 - `trail_status`
 - `list_alerts`
@@ -179,8 +212,9 @@ npx -p flagtrail flagtrail-verify witness --url https://flagtrail.example.com --
 - `what_changed`
 - `get_entry`
 - `verify_entry`
+- `proven_flag_timeline`
 
-`verify_entry` checks proofs locally against the keys you pin, and against a
+`verify_entry` and `proven_flag_timeline` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches

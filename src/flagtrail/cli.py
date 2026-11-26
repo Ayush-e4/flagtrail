@@ -9,6 +9,7 @@ import sys
 
 from . import __version__
 from . import cli_commands as cmd
+from . import cli_proofs as proofs
 from .ledger import TamperDetected
 
 
@@ -80,14 +81,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("prove", help="write an inclusion proof for one entry")
     s.add_argument("seq", type=int)
+    s.add_argument("--reveal", action="append", metavar="PATH",
+                   help="disclose only this part of the entry's data, e.g. "
+                   "state.flags.new_checkout.enabled ('*' matches any key; repeatable)")
     s.add_argument("-o", "--output")
-    s.set_defaults(fn=cmd.prove)
+    s.set_defaults(fn=proofs.prove)
+
+    s = sub.add_parser("attest", help="prove a flag's complete served history over a period, "
+                       "without revealing other flags, environments or customers")
+    s.add_argument("environment", help="name, Project/Name or numeric id")
+    s.add_argument("flag")
+    s.add_argument("--from", dest="start", required=True, help="ISO 8601 UTC")
+    s.add_argument("--to", dest="end", help="ISO 8601 UTC (default: up to the latest checkpoint)")
+    s.add_argument("--segments", action="store_true", help="also disclose segment overrides")
+    s.add_argument("--identities", action="store_true",
+                   help="also disclose identity overrides (these name your customers)")
+    s.add_argument("-o", "--output")
+    s.set_defaults(fn=proofs.attest)
 
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")
     s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
-    s.set_defaults(fn=cmd.check)
+    s.set_defaults(fn=proofs.check)
 
     s = sub.add_parser("export", help="write an evidence pack for auditors")
     s.add_argument("--from", dest="start")

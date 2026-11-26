@@ -38,7 +38,7 @@ def _entries(ledger: Ledger, **filters: Any) -> Any:
     """Newest first, skipping rows too damaged to parse (the audit reports those)."""
     for row in ledger.store.rows(newest_first=True, limit=MAX_SCAN, **filters):
         try:
-            yield Entry.from_body(row.body)
+            yield Entry.from_row(row)
         except (ValueError, KeyError, TypeError, RecursionError):
             continue
 

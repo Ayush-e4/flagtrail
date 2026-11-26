@@ -7,7 +7,7 @@ best tool against a verifier is input that makes it give up quietly.
 =====================  ==================================================
 Finding code           Attack it catches
 =====================  ==================================================
-ENTRY_MODIFIED         a row's data was edited, or replaced with junk
+ENTRY_MODIFIED         a row's data (or a v2 row's disclosures) was edited or junked
 ENTRY_DELETED          a row was deleted (gap in the sequence)
 ENTRY_REORDERED        rows were swapped or moved
 ENTRY_BACKDATED        a timestamp goes backwards (warning)
@@ -31,9 +31,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from . import disclose
 from .merkle import MerkleTree, leaf_hash
 from .note import Verifier
-from .store import SQLiteStore
+from .store import Row, SQLiteStore
 
 CRITICAL, WARNING, INFO = "critical", "warning", "info"
 DEFAULT_MAX_UNSEALED = 300.0  # seconds
@@ -140,6 +141,9 @@ def _check_rows(store: SQLiteStore, findings: list[Finding]) -> tuple[MerkleTree
         if body.get("at") != row.at or body.get("kind") != row.kind:
             findings.append(Finding("ENTRY_MODIFIED", CRITICAL,
                                     "entry metadata columns were edited", seq=row.seq))
+        problem = _data_problem(row, body)
+        if problem:
+            findings.append(Finding("ENTRY_MODIFIED", CRITICAL, problem, seq=row.seq))
         at = str(body.get("at", ""))
         if at < prev_at:
             findings.append(Finding("ENTRY_BACKDATED", WARNING,
@@ -148,6 +152,23 @@ def _check_rows(store: SQLiteStore, findings: list[Finding]) -> tuple[MerkleTree
         prev_at = max(prev_at, at)
         times.append(at)
     return tree, times
+
+
+def _data_problem(row: Row, body: dict[str, Any]) -> str | None:
+    """v2 rows keep their readable data beside the hashed body: it must still
+    commit to exactly what was hashed."""
+    if body.get("v") == 1 and type(body.get("v")) is int:
+        return None
+    if body.get("v") != 2 or type(body.get("v")) is not int:
+        return f"entry has an unknown format version {body.get('v')!r}"
+    if not row.disclosures:
+        return "the entry's readable data was deleted"
+    try:
+        if disclose.commit(json.loads(row.disclosures)) == body.get("data"):
+            return None
+    except (ValueError, TypeError, RecursionError):
+        pass
+    return "the entry's readable data no longer matches what was sealed"
 
 
 def _check_tail(report: Report, times: list[str], findings: list[Finding], now: datetime,

@@ -94,10 +94,17 @@ an array, each either a key string or a parsed `VerifierKey`.
 **Proof bundles** (accept a parsed object or the JSON text; throw `ProofError`)
 
 - `verifyInclusionBundle(bundle, keys, { origin? })` returns
-  `{ kind, entry, body, index, treeSize, leafHash, checkpoint }`
+  `{ kind, entry, redacted, body, index, treeSize, leafHash, checkpoint }`. For a
+  format v2 entry, `entry.data` holds only what the bundle discloses, and
+  `redacted` lists `{ path, hidden }` for every place fields were withheld
 - `verifyConsistencyBundle(bundle, keys, { origin? })` returns
   `{ kind, origin, oldSize, newSize, old, new }`
 - `verifyBundle(bundle, keys, { origin? })` picks one of the above by `format`
+- `verifyAttestation(bundle, keys, { origin? })` checks a `flagtrail attest`
+  bundle and returns `{ flag, environment, covers, timeline, complete, problems,
+  alertsInPeriod, ... }`. Trust the timeline as whole only when `complete` is true
+- `openView(committed, disclosures)` is the selective-disclosure check on its
+  own; it returns `{ view, redacted }`
 
 **Signed notes and checkpoints** (throw `NoteError`)
 
@@ -121,13 +128,17 @@ an array, each either a key string or a parsed `VerifierKey`.
 
 **Errors**: `FlagtrailError` is the base class of `ProofError`, `NoteError` and
 `CanonicalizationError`; each has a stable `code` such as `INCLUSION_FAILED`,
-`UNTRUSTED_CHECKPOINT`, `NON_CANONICAL_ENTRY`, `INDEX_MISMATCH` or `ORIGIN_MISMATCH`.
+`UNTRUSTED_CHECKPOINT`, `NON_CANONICAL_ENTRY`, `INDEX_MISMATCH`, `ORIGIN_MISMATCH`,
+`DISCLOSURE_REJECTED` or `ATTESTATION_REJECTED`.
 
 ## What a valid proof means
 
 An inclusion proof shows that this exact entry is entry `index` of the log
 whose state a trusted key signed. A consistency proof shows that the older
-signed state is an untouched prefix of the newer one. The guarantee is only as
+signed state is an untouched prefix of the newer one. An attestation shows
+every change to one flag's state in one environment over a period, with no
+entry left out. What a bundle withholds is a salted digest: you can't read it,
+but it can't be swapped for something else. The guarantee is only as
 strong as your trust in the key, so get the verifier key from the log operator
 over a channel you trust, never from the bundle itself.
 

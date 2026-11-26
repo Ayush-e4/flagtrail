@@ -12,14 +12,10 @@ from .cli_output import print_entry, print_report
 from .cli_support import _anchors, _config, _dump, _ledger, _origin, _trust, git_anchors
 from .config import Config
 from .ledger import (
-    ProofError,
     Signer,
     SQLiteStore,
     WitnessFile,
     audit,
-    inclusion_bundle,
-    verify_consistency_bundle,
-    verify_inclusion_bundle,
 )
 from .sanitize import oneline, term
 
@@ -171,33 +167,6 @@ def diff(args: argparse.Namespace) -> int:
         print(f"  reported #{x['seq']} {x['at'][:19]} {oneline(x['actor'], 80)}: {oneline(x['feature'], 80)}")
     for x in r["alerts"]:
         print(f"  ALERT    #{x['seq']} {x['at'][:19]} {x['code']}: {oneline(x['title'], 120)}")
-    return 0
-
-
-def prove(args: argparse.Namespace) -> int:
-    _dump(inclusion_bundle(_ledger(_config(args)), args.seq), args.output)
-    return 0
-
-
-def check(args: argparse.Namespace) -> int:
-    bundle = json.loads(Path(args.file).read_text())
-    keys = _trust(Config.from_env(), args.key)
-    origin = _origin(Config.from_env(), args)
-    try:
-        if not isinstance(bundle, dict) or bundle.get("origin") != origin:
-            raise ProofError(f"the proof is for log {bundle.get('origin')!r}, expected {origin!r}"
-                             if isinstance(bundle, dict) else "not a proof bundle")
-        if bundle.get("format") == "flagtrail-consistency-v1":
-            old, new = verify_consistency_bundle(bundle, *keys)
-            print(f"✓ the log at size {new} is an untouched extension of the log at size {old}")
-        else:
-            entry = verify_inclusion_bundle(bundle, *keys)
-            what = oneline(f"{entry['seq']} ({entry['kind']}, {entry['at']})", 200)
-            print(f"✓ entry {what} is in the signed log")
-            print(term(json.dumps(entry["data"], indent=2, ensure_ascii=False), 200_000))
-    except ProofError as exc:
-        print(f"✗ proof rejected: {oneline(exc)}")
-        return 1
     return 0
 
 

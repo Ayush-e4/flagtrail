@@ -1,0 +1,79 @@
+"""CLI commands that make and check proofs: prove, attest, check."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+from . import attest as att
+from .cli_support import _config, _dump, _ledger, _origin, _trust
+from .config import Config
+from .ledger import ProofError, disclose, inclusion_bundle, verify_consistency_bundle, verify_inclusion_bundle
+from .sanitize import oneline, term
+
+
+def prove(args: argparse.Namespace) -> int:
+    reveal = [disclose.parse_path(p) for p in args.reveal] if args.reveal else None
+    _dump(inclusion_bundle(_ledger(_config(args)), args.seq, reveal), args.output)
+    return 0
+
+
+def attest(args: argparse.Namespace) -> int:
+    bundle = att.attestation(_ledger(_config(args)), args.environment, args.flag, args.start,
+                             args.end, segments=args.segments, identities=args.identities)
+    _dump(bundle, args.output)
+    return 0
+
+
+def check(args: argparse.Namespace) -> int:
+    bundle = json.loads(Path(args.file).read_text())
+    keys = _trust(Config.from_env(), args.key)
+    origin = _origin(Config.from_env(), args)
+    try:
+        if not isinstance(bundle, dict) or bundle.get("origin") != origin:
+            raise ProofError(f"the proof is for log {bundle.get('origin')!r}, expected {origin!r}"
+                             if isinstance(bundle, dict) else "not a proof bundle")
+        if bundle.get("format") == "flagtrail-consistency-v1":
+            old, new = verify_consistency_bundle(bundle, *keys)
+            print(f"✓ the log at size {new} is an untouched extension of the log at size {old}")
+        elif bundle.get("format") == att.FORMAT:
+            return _print_attestation(att.verify_attestation(bundle, *keys))
+        else:
+            entry = verify_inclusion_bundle(bundle, *keys)
+            what = oneline(f"{entry['seq']} ({entry['kind']}, {entry['at']})", 200)
+            print(f"✓ entry {what} is in the signed log")
+            print(term(json.dumps(entry["data"], indent=2, ensure_ascii=False), 200_000))
+            for r in entry.get("redacted", []):
+                where = ".".join(str(p) for p in r["path"]) or "(top level)"
+                print(f"  withheld: {r['hidden']} field(s) of {oneline(where, 200)}")
+    except ProofError as exc:
+        print(f"✗ proof rejected: {oneline(exc)}")
+        return 1
+    return 0
+
+
+def _print_attestation(r: dict[str, Any]) -> int:
+    env = r["environment"]
+    name = oneline(f"{env.get('project')} / {env.get('name')} (id {env['id']})", 200)
+    c = r["covers"]
+    until = "the end of the signed log" if c["log_end"] else c["to"]
+    print(f"✓ signed history of {oneline(r['flag'], 120)!s} in {name}")
+    print(f"  from {c['from']} until {until}, {r['entries_checked']} consecutive entries checked")
+    for p in r["timeline"]:
+        if not p["disclosed"]:
+            print(f"  #{p['seq']} {p['at'][:19]}  (not disclosed)")
+            continue
+        shown = {k: p[k] for k in att.FIELDS if k in p}
+        extra = f"  [{p['withheld_fields']} field(s) withheld]" if p["withheld_fields"] else ""
+        print(f"  #{p['seq']} {p['at'][:19]}  {oneline(json.dumps(shown), 300)}{extra}")
+    if r["alerts_in_period"]:
+        print(f"  ! {r['alerts_in_period']} alert(s) were raised in this period (contents "
+              "withheld; ask the operator)")
+    for problem in r["problems"]:
+        print(f"✗ {oneline(problem, 300)}")
+    if r["complete"]:
+        print("✓ complete: no change to this flag in that period was left out")
+        return 0
+    return 1

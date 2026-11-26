@@ -3,59 +3,38 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import disclose
 from .anchors import Anchor
 from .canonical import canonicalize
+from .entry import Entry, make_body, utcnow
 from .merkle import MerkleTree, leaf_hash
 from .note import Checkpoint, Signer, Verifier, verify_note
 from .store import Row, SQLiteStore
 
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2  # 1: data in the body; 2: data committed for selective disclosure
 
 
 class TamperDetected(Exception):
     """Raised when the writer finds its own history no longer matches what it signed."""
 
 
-def utcnow() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-
-
-def make_body(seq: int, at: str, kind: str, data: Any) -> bytes:
-    return canonicalize({"v": FORMAT_VERSION, "seq": seq, "at": at, "kind": kind, "data": data})
-
-
-@dataclass(frozen=True)
-class Entry:
-    seq: int
-    at: str
-    kind: str
-    data: Any
-    body: bytes
-    leaf_hash: bytes
-
-    @classmethod
-    def from_body(cls, body: bytes) -> Entry:
-        obj = json.loads(body)
-        return cls(obj["seq"], obj["at"], obj["kind"], obj["data"], body, leaf_hash(body))
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"seq": self.seq, "at": self.at, "kind": self.kind, "data": self.data,
-                "leaf_hash": self.leaf_hash.hex()}
-
-
 class Ledger:
     def __init__(self, store: SQLiteStore, *, origin: str | None = None,
                  signer: Signer | None = None, anchors: Sequence[Anchor] = (),
-                 verifiers: Sequence[Verifier] | None = None) -> None:
+                 verifiers: Sequence[Verifier] | None = None,
+                 format_version: int = FORMAT_VERSION) -> None:
         """``origin`` and ``verifiers`` are pinned by the caller, never read from the DB."""
+        if format_version not in (1, 2):
+            raise ValueError("format_version must be 1 or 2")
         self.store = store
+        self.format_version = format_version
+        self.rand = os.urandom  # salts; replaceable only to make test vectors deterministic
         self.signer = signer
         self.anchors = list(anchors)
         self.verifiers = list(verifiers) if verifiers is not None else (
@@ -71,7 +50,7 @@ class Ledger:
             if not origin:
                 raise ValueError("a new trail needs an origin (run `flagtrail init`)")
             store.set_meta("origin", origin)
-            store.set_meta("format", str(FORMAT_VERSION))
+            store.set_meta("format", str(format_version))
             stored = origin
         elif origin is not None and origin != stored:
             raise TamperDetected(f"the trail now calls itself {stored!r}, but it is {origin!r}; "
@@ -99,11 +78,11 @@ class Ledger:
 
     def get(self, seq: int) -> Entry | None:
         row = self.store.get(seq)
-        return Entry.from_body(row.body) if row else None
+        return Entry.from_row(row) if row else None
 
     def entries(self, start: int = 0, end: int | None = None, **filters: Any) -> Iterator[Entry]:
         for row in self.store.rows(start, end, **filters):
-            yield Entry.from_body(row.body)
+            yield Entry.from_row(row)
 
     def latest_checkpoint(self) -> str | None:
         return self.store.latest_checkpoint()
@@ -130,11 +109,15 @@ class Ledger:
                     f"store has rows up to {self.store.next_seq() - 1}, expected {seq - 1}"
                 )
             at = at or utcnow()
-            body = make_body(seq, at, kind, data)
+            data = json.loads(canonicalize(data))  # exactly what a reader will get back
+            salted = disclose.salt(data, self.rand) if self.format_version == 2 else None
+            body = make_body(seq, at, kind, data if salted is None else disclose.commit(salted),
+                             self.format_version)
             lh = leaf_hash(body)
-            self.store.append(Row(seq, at, kind, body, lh))
+            extra = None if salted is None else canonicalize(salted)
+            self.store.append(Row(seq, at, kind, body, lh, extra))
             self.tree.append_leaf_hash(lh)
-            return Entry(seq, at, kind, json.loads(body)["data"], body, lh)
+            return Entry(seq, at, kind, data, body, lh, salted)
 
     def checkpoint(self, *, force: bool = False) -> str | None:
         """Sign the current tree head, store it and publish it to every anchor.

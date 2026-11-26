@@ -4,10 +4,14 @@
  * An inclusion bundle proves "this exact record is entry N of the log signed by
  * key K" without revealing other entries. A consistency bundle proves "the log
  * at size M is an untouched prefix of the log at size N".
+ *
+ * A format v2 entry commits to its data instead of holding it, so an inclusion
+ * bundle may disclose only part of it (see disclose.ts).
  */
 
 import { canonicalize, type JsonValue } from "./canonical.js";
 import { type VerifiedCheckpoint, verifyCheckpoint } from "./checkpoint.js";
+import { openView, type Redaction } from "./disclose.js";
 import { FlagtrailError, ProofError } from "./errors.js";
 import { asObject, count, fail, hashes, str } from "./fields.js";
 import { leafHash, verifyConsistency, verifyInclusion } from "./merkle.js";
@@ -24,6 +28,8 @@ export interface InclusionBundle {
   entry: string;
   proof: string[];
   checkpoint: string;
+  /** v2 entries: the disclosures this bundle reveals (absent means none). */
+  disclosures?: string[];
 }
 
 export interface ConsistencyBundle {
@@ -40,8 +46,10 @@ export interface VerifyOptions {
 
 export interface InclusionResult {
   readonly kind: "inclusion";
-  /** The proven entry, parsed. */
+  /** The proven entry, parsed. For v2, `data` holds only what was disclosed. */
   readonly entry: { readonly [key: string]: JsonValue };
+  /** v2: every place members were withheld ([] when all of it is shown). v1: []. */
+  readonly redacted: readonly Redaction[];
   /** The canonical entry text that was hashed. */
   readonly body: string;
   readonly index: number;
@@ -118,7 +126,18 @@ export function verifyInclusionBundle(
   if (!verifyInclusion(leaf, index, cp.size, proof, cp.root)) {
     fail("INCLUSION_FAILED", "inclusion proof does not match the signed checkpoint");
   }
-  return Object.freeze({ kind: "inclusion", entry, body, index, treeSize, leafHash: leaf, checkpoint: cp });
+  const version = entry["v"];
+  if (version !== 1 && version !== 2) fail("UNSUPPORTED_FORMAT", `unsupported entry format ${JSON.stringify(version)}`);
+  // Absent means none; present must be a list (and empty for v1). Python does the same.
+  const disclosures = "disclosures" in b ? b["disclosures"] : [];
+  if (version === 1) {
+    if (!Array.isArray(disclosures) || disclosures.length > 0) fail("DISCLOSURE_REJECTED", "a v1 entry has no disclosures");
+    return Object.freeze({ kind: "inclusion", entry, redacted: [], body, index, treeSize, leafHash: leaf, checkpoint: cp });
+  }
+  const { view, redacted } = openView(entry["data"] ?? null, disclosures);
+  return Object.freeze({
+    kind: "inclusion", entry: { ...entry, data: view }, redacted, body, index, treeSize, leafHash: leaf, checkpoint: cp,
+  });
 }
 
 /** Verify a consistency bundle (object or JSON text). Returns both sizes or throws ProofError. */
