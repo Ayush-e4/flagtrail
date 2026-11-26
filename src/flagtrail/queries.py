@@ -115,3 +115,39 @@ def evidence_pack(ledger: Ledger, report: Report, verifier_keys: list[str],
         "consistency_proofs": consistency,
         "latest_checkpoint": checkpoints[-1] if checkpoints else None,
     }
+
+
+def state_diff(ledger: Ledger, environment: str, start: str,
+               end: str | None = None) -> dict[str, Any] | None:
+    """What changed in what ``environment`` served between two moments, and what was
+    reported or alerted in between: the first question of every flag incident."""
+    from .flagsmith.snapshot import describe, diff
+
+    end = parse_time(end) if end else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    start = parse_time(start)
+    if start > end:
+        raise ValueError("the start time is after the end time")
+    before, after = state_at(ledger, environment, start), state_at(ledger, environment, end)
+    if before is None or after is None:
+        return None
+    changes = diff(before["state"], after["state"])
+    reported: list[dict[str, Any]] = []
+    alerts: list[dict[str, Any]] = []
+    for e in _entries(ledger):
+        if e.at < start or len(reported) + len(alerts) >= MAX_EXPORT:
+            break
+        d = e.data if isinstance(e.data, dict) else {}
+        if e.at > end:
+            continue
+        if e.kind == "flagtrail.alert":
+            alerts.append({"seq": e.seq, "at": e.at, "code": d.get("code"), "title": d.get("title")})
+        elif e.kind == "flagsmith.flag" and environment in (d.get("environment"),
+                                                             str(d.get("environment_id"))):
+            reported.append({"seq": e.seq, "at": e.at, "actor": d.get("actor"),
+                             "feature": d.get("feature"), "after": d.get("after")})
+    side = ("snapshot_seq", "snapshot_at")
+    return {"environment": after["environment"],
+            "from": {"time": start, **{k: before[k] for k in side}},
+            "to": {"time": end, **{k: after[k] for k in side}},
+            "changes": changes, "summary": [describe(c) for c in changes],
+            "reported": reported[::-1], "alerts": alerts[::-1]}

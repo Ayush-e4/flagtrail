@@ -145,6 +145,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail verify [--witness F] [--anchor-git URL]` | Audit the whole trail; exit 1 if tampered |
 | `flagtrail log` / `show` / `history <flag>` | Read the trail |
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
+| `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
 | `flagtrail prove <seq>` / `check <file>` | Write / check a proof that one entry is in the signed log |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
@@ -163,13 +164,14 @@ npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flag
 
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with seven tools:
+`flagtrail mcp` is a read-only MCP server with eight tools:
 
 - `trail_status`
 - `list_alerts`
 - `recent_changes`
 - `flag_history`
 - `state_at`
+- `what_changed`
 - `get_entry`
 - `verify_entry`
 

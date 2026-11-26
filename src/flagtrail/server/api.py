@@ -84,6 +84,17 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
             raise HTTPException(404, "no snapshot of that environment before that time")
         return result
 
+    @app.get("/api/diff", dependencies=guarded)
+    def state_diff(environment: str = TEXT, start: str = Query(alias="from", max_length=64),
+                   end: str | None = Query(None, alias="to", max_length=64)) -> dict[str, Any]:
+        try:
+            result = queries.state_diff(rt.ledger, environment, start, end)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if result is None:
+            raise HTTPException(404, "no snapshot of that environment at one of those times")
+        return result
+
     @app.get("/api/flags/{flag}/history", dependencies=guarded)
     def history(flag: str, environment: str | None = Query(None, max_length=500),
                 limit: int = Query(50, ge=1, le=500)) -> dict[str, Any]:

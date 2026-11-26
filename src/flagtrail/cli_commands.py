@@ -156,6 +156,24 @@ def at(args: argparse.Namespace) -> int:
     return 0
 
 
+def diff(args: argparse.Namespace) -> int:
+    r = queries.state_diff(_ledger(_config(args)), args.environment, args.start, args.end)
+    if r is None:
+        raise ValueError("no snapshot of that environment at one of those times")
+    if args.json:
+        _dump(r, None)
+        return 0
+    print(f"{oneline(r['environment'])}: {r['from']['time']} (#{r['from']['snapshot_seq']}) → "
+          f"{r['to']['time']} (#{r['to']['snapshot_seq']})")
+    for line in r["summary"] or ["no change in what was served"]:
+        print("  " + term(line, 500))
+    for x in r["reported"]:
+        print(f"  reported #{x['seq']} {x['at'][:19]} {oneline(x['actor'], 80)}: {oneline(x['feature'], 80)}")
+    for x in r["alerts"]:
+        print(f"  ALERT    #{x['seq']} {x['at'][:19]} {x['code']}: {oneline(x['title'], 120)}")
+    return 0
+
+
 def prove(args: argparse.Namespace) -> int:
     _dump(inclusion_bundle(_ledger(_config(args)), args.seq), args.output)
     return 0

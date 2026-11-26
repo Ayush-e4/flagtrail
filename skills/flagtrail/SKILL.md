@@ -25,6 +25,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `recent_changes` | Who changed what recently |
 | `flag_history(flag, environment?)` | The full story of one flag, oldest first |
 | `state_at(environment, time)` | Exactly what an environment served at a moment |
+| `what_changed(environment, start, end?)` | Incident starting point: every served change in a window, plus reports and alerts |
 | `get_entry(seq)` | One entry in full |
 | `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
 
@@ -35,6 +36,7 @@ Without MCP, use the CLI on a host that has the trail, or a copy of it:
 | `flagtrail log -n 20 [--kind flagtrail.alert]` | Recent entries, optionally only alerts |
 | `flagtrail history <flag> [--env NAME]` | One flag's history |
 | `flagtrail at <environment> <ISO time>` | What an environment served at that time |
+| `flagtrail diff <environment> <from> [<to>]` | What changed in a window |
 | `flagtrail show <seq>` | One entry in full |
 | `flagtrail verify` | Whole-trail audit; exit 1 means tampered |
 | `flagtrail prove <seq> -o proof.json` | Write a proof that anyone can check |
@@ -78,6 +80,13 @@ log that this witness has watched only ever grow. `verify_entry` reports
 4. A snapshot with no explanation, an alert about it, or both, means the
    change bypassed Flagsmith's API. Say so plainly.
 5. Call `verify_entry` on the entries you cite, and quote the `seq` numbers.
+
+### "Something broke at 02:10. What changed?"
+
+Call `what_changed(environment, "<a little before 02:10>")`. Each served change
+in the `changes` list should match an entry in `reported`. A change with no
+report, or anything in `alerts`, is the lead to follow. Then use
+`flag_history` for each changed flag.
 
 ### "What was Production serving at time T?"
 

@@ -98,7 +98,8 @@ def test_server_exposes_only_read_only_tools(runtime, api):
     server = build_server(tools_for(runtime, api))
     tools = asyncio.run(server.list_tools())
     assert {t.name for t in tools} == {"trail_status", "list_alerts", "recent_changes",
-                                        "flag_history", "state_at", "get_entry", "verify_entry"}
+                                        "flag_history", "state_at", "what_changed", "get_entry",
+                                        "verify_entry"}
     assert all(t.annotations.read_only_hint and not t.annotations.destructive_hint for t in tools)
     result = asyncio.run(server.call_tool("verify_entry", {"seq": 1}))
     assert result.is_error is False and '"verified": true' in result.content[0].text

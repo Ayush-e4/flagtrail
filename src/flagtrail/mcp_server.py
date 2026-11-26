@@ -65,6 +65,12 @@ def build_server(tools: Tools) -> Any:
         return tools.state_at(environment, time)
 
     @server.tool(annotations=ro)
+    def what_changed(environment: str, start: str, end: str | None = None) -> dict[str, Any]:
+        """Incident starting point: what changed in what an environment served between two
+        times (ISO 8601; end defaults to now), plus reports and alerts in that window."""
+        return tools.what_changed(environment, start, end)
+
+    @server.tool(annotations=ro)
     def get_entry(seq: int) -> dict[str, Any]:
         """One trail entry in full, by sequence number."""
         return tools.get_entry(seq)

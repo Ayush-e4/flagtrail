@@ -126,6 +126,9 @@ class Tools:
         r.pop("proof", None)  # large; verify_entry(snapshot_seq) checks it
         return dict(r)
 
+    def what_changed(self, environment: str, start: str, end: str | None = None) -> dict[str, Any]:
+        return dict(self.client.get("/api/diff", environment=environment, **{"from": start, "to": end}))
+
     def get_entry(self, seq: int) -> dict[str, Any]:
         return dict(self.client.get(f"/api/entries/{int(seq)}"))
 

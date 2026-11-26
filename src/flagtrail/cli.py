@@ -70,6 +70,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("time", help="ISO 8601 UTC, e.g. 2026-11-26T02:14:00Z")
     s.set_defaults(fn=cmd.at)
 
+    s = sub.add_parser("diff", help="what changed in what an environment served between two "
+                       "times, and what was reported or alerted meanwhile")
+    s.add_argument("environment")
+    s.add_argument("start", help="ISO 8601 UTC")
+    s.add_argument("end", nargs="?", help="ISO 8601 UTC (default: now)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd.diff)
+
     s = sub.add_parser("prove", help="write an inclusion proof for one entry")
     s.add_argument("seq", type=int)
     s.add_argument("-o", "--output")
