@@ -150,3 +150,38 @@ def test_inclusion_and_consistency_bundles(env):
 
 def test_no_new_checkpoint_when_nothing_changed(env):
     assert env[0].checkpoint() is None
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda b: b.update(origin="evil/log"),
+    lambda b: b.update(index=True),
+    lambda b: b.update(tree_size=float(b["tree_size"])),
+    lambda b: b.update(proof=["AAAA"]),
+    lambda b: b.update(proof="nope"),
+    lambda b: b.update(entry=123),
+    lambda b: b.update(entry="not json"),
+    lambda b: b.update(entry='{"seq":1e400}'),
+    lambda b: b.pop("checkpoint"),
+])
+def test_malformed_bundles_raise_only_proof_error(env, mutate):
+    ledger, signer, _, _ = env
+    bundle = inclusion_bundle(ledger, 1)
+    mutate(bundle)
+    with pytest.raises(ProofError):
+        verify_inclusion_bundle(bundle, signer.verifier())
+
+
+def test_checkpoint_parsing_is_strict():
+    from flagtrail.ledger.note import Checkpoint
+    root = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+    for bad in [f"o\n١\n{root}\n", f"o\n01\n{root}\n", f"\n1\n{root}\n", f"o\n1\n{root}\n\n",
+                f"o\n1\n{root}"]:
+        with pytest.raises(ValueError):
+            Checkpoint.parse_body(bad)
+    assert Checkpoint.parse_body(f"o\n1\n{root}\n").size == 1
+
+
+def test_consistency_from_empty_checks_root():
+    from flagtrail.ledger.merkle import EMPTY_ROOT, verify_consistency
+    assert verify_consistency(0, 5, EMPTY_ROOT, b"\x01" * 32, [])
+    assert not verify_consistency(0, 5, b"\x02" * 32, b"\x01" * 32, [])

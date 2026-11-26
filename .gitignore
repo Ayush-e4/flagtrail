@@ -11,3 +11,4 @@ build/
 *.db-shm
 *.key
 .env
+.e2e/

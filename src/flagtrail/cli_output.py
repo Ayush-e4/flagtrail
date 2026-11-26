@@ -38,6 +38,8 @@ def headline(e: dict[str, Any]) -> str:
     d: dict[str, Any] = raw if isinstance(raw, dict) else {}
     kind = e.get("kind", "")
     if kind == "flagsmith.flag":
+        if d.get("event") == "NEW_VERSION_PUBLISHED":
+            return f"{d.get('actor')} published a new version of {d.get('feature')}"
         b, a = d.get("before") or {}, d.get("after") or {}
         change = f"{b.get('enabled')} → {a.get('enabled')}" if a else "deleted"
         return f"{d.get('actor')} changed {d.get('feature')} in {d.get('environment')}: {change}"

@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import re
 from dataclasses import dataclass, field
 
 from cryptography.exceptions import InvalidSignature
@@ -28,6 +29,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 ALG_ED25519 = 0x01
+_SIZE_RE = re.compile(r"0|[1-9][0-9]*")
 SIG_PREFIX = "— "  # em dash + space
 
 
@@ -142,6 +144,8 @@ def open_note(signed: str) -> tuple[str, list[Signature]]:
     if not sep or not sig_block.endswith("\n"):
         raise ValueError("malformed signed note")
     text += "\n"
+    if "\n\n" in text or text.startswith("\n"):
+        raise ValueError("malformed signed note: blank line in text")
     sigs = []
     for line in sig_block[:-1].split("\n"):
         if not line.startswith(SIG_PREFIX):
@@ -185,8 +189,12 @@ class Checkpoint:
 
     @classmethod
     def parse_body(cls, text: str) -> Checkpoint:
-        lines = text.rstrip("\n").split("\n")
-        if len(lines) < 3 or not lines[1].isdigit() or (lines[1] != "0" and lines[1].startswith("0")):
+        if not text.endswith("\n"):
+            raise ValueError("malformed checkpoint")
+        lines = text[:-1].split("\n")
+        # ASCII decimal only: str.isdigit() would also accept e.g. Arabic-Indic digits.
+        if len(lines) < 3 or not lines[0] or not _SIZE_RE.fullmatch(lines[1]) \
+                or int(lines[1]) > 2**53 - 1 or "" in lines:
             raise ValueError("malformed checkpoint")
         try:
             root = base64.b64decode(lines[2], validate=True)

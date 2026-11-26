@@ -131,3 +131,24 @@ def test_reconcile_deleted_flagsmith_audit_row(runtime):
     runtime.watcher.audit_source = FakeAuditSource([AuditRow(audit_id + 1, "t", "late", "u", 1, 1, "F", 1)])
     runtime.watcher.reconcile()
     assert "FLAGSMITH_AUDIT_MISSED" in [a["code"] for a in alerts(runtime)]
+
+
+def test_envless_version_event_does_not_hide_other_env_change(runtime):
+    """Regression from the live run: v2 NEW_VERSION_PUBLISHED carries no environment."""
+    import json
+    from pathlib import Path
+    rec, fake = runtime.recorder, runtime.fake
+    rec.snapshot_all()
+    body = json.loads((Path(__file__).parent / "fixtures" / "webhook_new_version_published.json").read_text())
+    rec.ingest_webhook(*signed(body))  # legit publish of checkout_v2 (no env in payload)
+    fake.toggle("dev-key", "checkout_v2")  # attacker edits Development directly
+    rec.snapshot_all()
+    assert [a.data["code"] for a in rec.flush_suspects(time.monotonic() + 60)] == ["SILENT_CHANGE"]
+
+
+def test_segment_event_explains_only_segment_changes(runtime):
+    from flagtrail.recorder import _covered
+    seg = [{"path": "segments.beta_users.rules"}]
+    flag = [{"path": "flags.checkout_v2.enabled"}]
+    assert _covered(seg, {"@segments"}) and not _covered(flag, {"@segments"})
+    assert _covered([{"path": "flags.x.segment_overrides.beta_users.enabled"}], {"@segments"})

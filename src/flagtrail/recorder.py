@@ -50,7 +50,7 @@ class Suspect:
 class Recorder:
     def __init__(self, ledger: Ledger, client: FlagsmithClient | None, *,
                  webhook_secret: str = "", alerter: Alerter | None = None,
-                 grace_seconds: float = 20.0, explain_window: float = 120.0) -> None:
+                 grace_seconds: float = 20.0, explain_window: float = 30.0) -> None:
         self.ledger = ledger
         self.client = client
         self.webhook_secret = webhook_secret
@@ -85,13 +85,19 @@ class Recorder:
             if kind == "flagsmith.audit" and data.get("audit_id") is not None:
                 self.audit_ids[data["audit_id"]] = data
             self._explain(data.get("environment_id"), data.get("project"), entry.seq,
-                          data.get("feature") or _feature_from_log(data.get("log")))
+                          _scope(data))
         self.wake.set()  # snapshot now, to capture what is actually served
         return entry
 
     def _explain(self, env_id: int | None, project: str | None, seq: int,
                  feature: str | None) -> None:
-        """Record that Flagsmith reported a change. ``feature=None`` covers any change."""
+        """Record that Flagsmith reported a change. ``feature=None`` covers any change.
+
+        An event naming neither environment nor project (v2 ``NEW_VERSION_PUBLISHED``)
+        explains nothing: it must not let a change in another environment hide behind it.
+        """
+        if env_id is None and project is None:
+            return
         targets = [env_id] if env_id is not None else [
             e.id for e in self.environments.values() if project is None or e.project_name == project]
         now = time.monotonic()
@@ -176,12 +182,25 @@ class Recorder:
         return entry
 
 
-_FEATURE_RE = re.compile(r"feature '([^']+)'")
+SEGMENTS = "@segments"
+# Feature names as they appear in Flagsmith audit messages, e.g.
+# "... for feature 'x' and identity 'y'", "New version published for feature: x",
+# "New Flag / Remote Config created: x".
+_FEATURE_RES = [re.compile(p) for p in (
+    r"feature '([^']+)'", r"for feature: (\S+)", r"Remote Config (?:created|updated|deleted): (\S+)")]
 
 
-def _feature_from_log(text: str | None) -> str | None:
-    m = _FEATURE_RE.search(text or "")
-    return m.group(1) if m else None
+def _scope(data: dict[str, Any]) -> str | None:
+    """Which part of the served state a reported event accounts for."""
+    if data.get("feature"):
+        return str(data["feature"])
+    if data.get("object_type") == "SEGMENT":
+        return SEGMENTS
+    for rx in _FEATURE_RES:
+        m = rx.search(str(data.get("log") or ""))
+        if m:
+            return m.group(1)
+    return None
 
 
 def _covered(changes: list[dict[str, Any]], features: set[str | None]) -> bool:
@@ -190,6 +209,8 @@ def _covered(changes: list[dict[str, Any]], features: set[str | None]) -> bool:
         return True
     for c in changes:
         parts = c["path"].split(".")
+        if SEGMENTS in features and (parts[0] == "segments" or "segment_overrides" in parts):
+            continue
         if len(parts) < 2 or parts[0] != "flags" or parts[1] not in features:
             return False
     return True

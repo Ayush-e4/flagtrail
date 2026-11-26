@@ -98,3 +98,19 @@ An anchor stores signed checkpoints outside the database, as write-once files
 named `<size, 12 digits zero-padded>-<first 16 hex chars of root>.checkpoint`.
 An auditor trusts the union of all anchors. Any trusted checkpoint the
 current log fails to extend is evidence of tampering.
+
+## 7. Strictness: verifiers MUST reject
+
+Both reference verifiers (Python and TypeScript) reject all of the following,
+so the two can never disagree on an input:
+
+* a checkpoint size that isn't plain ASCII decimal (`0|[1-9][0-9]*`), or that is above 2^53−1;
+* an empty origin, blank lines in note text, or a checkpoint without a final newline;
+* base64 that is not strict standard alphabet with padding, and proof hashes that aren't 32 bytes;
+* a bundle whose `origin` differs from its checkpoint's origin;
+* `index`, `tree_size` or `seq` values that aren't true non-negative integers
+  (no booleans and no `7.0`);
+* a consistency proof from size 0 whose old root isn't `SHA-256("")`;
+* Ed25519 signatures that fail strict RFC 8032 verification (no ZIP-215 leniency).
+
+Any malformed input yields the verifier's proof error type, never an unrelated exception.

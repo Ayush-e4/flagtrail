@@ -13,7 +13,7 @@ from typing import Any
 
 from .canonical import canonicalize
 from .log import Ledger
-from .merkle import leaf_hash, verify_consistency, verify_inclusion
+from .merkle import HASH_SIZE, leaf_hash, verify_consistency, verify_inclusion
 from .note import Checkpoint, Verifier, open_note
 
 INCLUSION_FORMAT = "flagtrail-inclusion-v1"
@@ -28,8 +28,20 @@ def _b64(items: list[bytes]) -> list[str]:
     return [base64.b64encode(h).decode() for h in items]
 
 
-def _unb64(items: list[str]) -> list[bytes]:
-    return [base64.b64decode(h, validate=True) for h in items]
+def _unb64(items: Any) -> list[bytes]:
+    if not isinstance(items, list):
+        raise ProofError("proof must be a list")
+    out = [base64.b64decode(h, validate=True) for h in items]
+    if any(len(h) != HASH_SIZE for h in out):
+        raise ProofError("proof hashes must be 32 bytes")
+    return out
+
+
+def _int(value: Any, name: str) -> int:
+    # bool is an int subclass and 7.0 == 7 in Python: accept real integers only.
+    if type(value) is not int or value < 0:
+        raise ProofError(f"{name} must be a non-negative integer")
+    return value
 
 
 def _covering_checkpoint(ledger: Ledger, size: int) -> tuple[str, Checkpoint]:
@@ -57,21 +69,35 @@ def inclusion_bundle(ledger: Ledger, seq: int) -> dict[str, Any]:
 
 
 def verify_inclusion_bundle(bundle: dict[str, Any], *verifiers: Verifier) -> dict[str, Any]:
-    """Return the proven entry, or raise ProofError."""
-    if bundle.get("format") != INCLUSION_FORMAT:
+    """Return the proven entry, or raise ProofError (and only ProofError)."""
+    try:
+        return _verify_inclusion(bundle, verifiers)
+    except ProofError:
+        raise
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ProofError(f"malformed proof: {exc}") from exc
+
+
+def _verify_inclusion(bundle: dict[str, Any], verifiers: tuple[Verifier, ...]) -> dict[str, Any]:
+    if not isinstance(bundle, dict) or bundle.get("format") != INCLUSION_FORMAT:
         raise ProofError("not a flagtrail inclusion proof")
     try:
         cp = Checkpoint.verify(bundle["checkpoint"], *verifiers)
     except ValueError as exc:
         raise ProofError(str(exc)) from exc
+    if bundle.get("origin") != cp.origin:
+        raise ProofError("proof names a different log than its checkpoint")
+    if not isinstance(bundle["entry"], str):
+        raise ProofError("entry must be a string")
     body = bundle["entry"].encode()
     entry = json.loads(body)
     if not isinstance(entry, dict):
         raise ProofError("entry is not a JSON object")
     if canonicalize(entry) != body:
         raise ProofError("entry is not in canonical form")
-    index = bundle["index"]
-    if entry.get("seq") != index or cp.size != bundle["tree_size"]:
+    index = _int(bundle["index"], "index")
+    if type(entry.get("seq")) is not int or entry["seq"] != index \
+            or _int(bundle["tree_size"], "tree_size") != cp.size:
         raise ProofError("entry index does not match the proof")
     if not verify_inclusion(leaf_hash(body), index, cp.size, _unb64(bundle["proof"]), cp.root):
         raise ProofError("inclusion proof does not match the signed checkpoint")
@@ -93,7 +119,17 @@ def consistency_bundle(ledger: Ledger, old_note: str, new_note: str | None = Non
 
 
 def verify_consistency_bundle(bundle: dict[str, Any], *verifiers: Verifier) -> tuple[int, int]:
-    if bundle.get("format") != CONSISTENCY_FORMAT:
+    """Return (old size, new size), or raise ProofError (and only ProofError)."""
+    try:
+        return _verify_consistency(bundle, verifiers)
+    except ProofError:
+        raise
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ProofError(f"malformed proof: {exc}") from exc
+
+
+def _verify_consistency(bundle: dict[str, Any], verifiers: tuple[Verifier, ...]) -> tuple[int, int]:
+    if not isinstance(bundle, dict) or bundle.get("format") != CONSISTENCY_FORMAT:
         raise ProofError("not a flagtrail consistency proof")
     try:
         old = Checkpoint.verify(bundle["old"], *verifiers)

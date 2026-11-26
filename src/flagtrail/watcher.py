@@ -88,7 +88,8 @@ class Watcher:
             ("verify", s.verify, self.verify),
         ]
         for name, every, fn in steps:
-            if force or (name == "poll" and force_snapshot) or self._due(name, every, now):
+            due = self._due(name, every, now)  # always updates the schedule, even when forced
+            if force or due or (name == "poll" and force_snapshot):
                 try:
                     fn()
                 except Exception as exc:  # keep the loop alive, surface the error
