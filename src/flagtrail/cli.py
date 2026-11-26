@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, cli_experiment
+from . import __version__, cli_experiment, cli_receipt
 from . import cli_commands as cmd
 from . import cli_proofs as proofs
 from .ledger import TamperDetected
@@ -106,6 +106,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--output")
     s.set_defaults(fn=cli_experiment.experiment)
 
+    s = sub.add_parser("receipt", help="prove what one identity was served for a flag, "
+                       "revealing nothing about anyone else")
+    s.add_argument("environment", help="name, Project/Name or numeric id")
+    s.add_argument("flag")
+    s.add_argument("identity", help="the identity's identifier, as your app sends it")
+    s.add_argument("--at", help="one moment, ISO 8601 UTC")
+    s.add_argument("--from", dest="start", help="ISO 8601 UTC")
+    s.add_argument("--to", dest="end", help="ISO 8601 UTC (default: up to the latest checkpoint)")
+    s.add_argument("--trait", action="append", type=cli_receipt._trait, metavar="NAME=VALUE",
+                   help="a trait the identity had (repeatable; the trail doesn't hold traits)")
+    s.add_argument("--identity-key", help="Flagsmith's internal identity id, where the "
+                   "environment hashes identities by it")
+    s.add_argument("-o", "--output")
+    s.set_defaults(fn=cli_receipt.receipt)
+
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")
     s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
@@ -114,6 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
                             ("--from", "start", "start time"), ("--to", "end", "end time")):
         s.add_argument(opt, dest=dest, help=f"attestations: refuse one for any other {what}")
     s.add_argument("--experiment", help="experiment proofs: refuse one for any other experiment")
+    s.add_argument("--identity", help="receipts: refuse one for any other identity")
     s.set_defaults(fn=proofs.check)
 
     s = sub.add_parser("export", help="write an evidence pack for auditors")

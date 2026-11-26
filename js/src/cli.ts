@@ -20,17 +20,20 @@ import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
 import { describeExperiment } from "./experiment-cli.js";
 import { EXPERIMENT_FORMAT, verifyExperiment } from "./experiment.js";
+import { describeReceipt } from "./receipt-cli.js";
+import { RECEIPT_FORMAT, verifyReceipt } from "./receipt.js";
 import { runWitness } from "./witness-cli.js";
 
 const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [--key <key> ...]
                         --origin <log origin> [--json]
                         [--flag F --env E --from T [--to T]]   (attestations: the question asked)
                         [--experiment X --env E]               (experiment proofs: the question asked)
+                        [--identity I --flag F --env E]        (receipts: the question asked)
 
-Verifies a flagtrail inclusion proof, consistency proof, attestation or
-experiment proof against one or more trusted verifier keys (name+keyid+base64key).
+Verifies a flagtrail inclusion proof, consistency proof, attestation,
+experiment proof or receipt against one or more trusted verifier keys (name+keyid+base64key).
 Use "-" to read stdin. An attestation that verifies but is incomplete, or an
-experiment proof that verifies but is not clean, exits 1.`;
+experiment proof that verifies but is not clean, or an incomplete receipt, exits 1.`;
 
 interface Args {
   file: string;
@@ -41,6 +44,8 @@ interface Args {
   expect: { flag?: string; environment?: string; from?: string; to?: string };
   /** Experiment proofs: the experiment asked about (--experiment). */
   experiment?: string;
+  /** Receipts: the identity asked about (--identity). */
+  identity?: string;
 }
 
 class UsageError extends Error {}
@@ -52,6 +57,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   let json = false;
   const expect: Args["expect"] = {};
   let experiment: string | undefined;
+  let identity: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
@@ -72,6 +78,7 @@ function parseArgs(argv: readonly string[]): Args | "help" {
     else if (flag === "--from") expect.from = value();
     else if (flag === "--to") expect.to = value();
     else if (flag === "--experiment") experiment = value();
+    else if (flag === "--identity") identity = value();
     else if (flag.startsWith("-") && flag !== "-") throw new UsageError(`unknown option ${flag}`);
     else files.push(arg);
   }
@@ -79,7 +86,8 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   if (keys.length === 0) throw new UsageError("at least one --key is required");
   origin ??= process.env["FLAGTRAIL_ORIGIN"] || undefined;
   if (!origin) throw new UsageError("--origin (or FLAGTRAIL_ORIGIN) is required: name the log you expect");
-  return { file: files[0] as string, keys, json, origin, expect, ...(experiment === undefined ? {} : { experiment }) };
+  return { file: files[0] as string, keys, json, origin, expect, ...(experiment === undefined ? {} : { experiment }),
+    ...(identity === undefined ? {} : { identity }) };
 }
 
 const signers = (keys: readonly VerifierKey[]): string =>
@@ -159,6 +167,14 @@ function main(argv: readonly string[]): number {
       const r = verifyExperiment(text, args.keys, { origin: args.origin, expect });
       console.log(args.json ? JSON.stringify({ ok: r.clean, kind: "experiment", ...r }) : describeExperiment(r).join("\n"));
       return r.clean ? 0 : 1;
+    }
+    if (formatOf(text) === RECEIPT_FORMAT) {
+      const { flag, environment } = args.expect;
+      const expect = { ...(args.identity === undefined ? {} : { identity: args.identity }),
+        ...(flag === undefined ? {} : { flag }), ...(environment === undefined ? {} : { environment }) };
+      const r = verifyReceipt(text, args.keys, { origin: args.origin, expect });
+      console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "receipt", ...r }) : describeReceipt(r).join("\n"));
+      return r.complete ? 0 : 1;
     }
     if (formatOf(text) === ATTESTATION_FORMAT) {
       const r = verifyAttestation(text, args.keys, { origin: args.origin, expect: args.expect });

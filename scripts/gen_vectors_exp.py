@@ -37,8 +37,10 @@ def _flags(weight: int | None = None, placed: dict[str, Any] | None = None) -> d
                                   "identity_overrides": {"carol@example.com": {"enabled": True}}}}
 
 
-def _snap(env_id: int, flags: dict[str, Any], status: str | None, **plan: Any) -> dict[str, Any]:
-    state: dict[str, Any] = {"flags": flags, "segments": {"beta": {"rules": []}}}
+def _snap(env_id: int, flags: dict[str, Any], status: str | None, *, seen: bool = True,
+          **plan: Any) -> dict[str, Any]:
+    state: dict[str, Any] = {"flags": flags, "segments": {"beta": {"rules": []}},
+                             "settings": {"use_identity_overrides_in_local_eval": seen}}
     if status is not None:
         state["experiments"] = {"7": {**PLAN, **plan, "status": status},
                                 "8": {**PLAN, "name": "Secret test", "flag": "other"}}
@@ -94,12 +96,16 @@ def experiment_vectors(signer: Signer, tmp: Path) -> dict[str, Any]:
         _snap(2, _flags(70), "completed", hypothesis="Green changes nothing")])
     late = _ledger(tmp, "late", signer, [_snap(2, _flags(50), "running"),
                                          _snap(2, _flags(50), "completed")])
+    blind = _ledger(tmp, "blind", signer, [  # hand placements can't be seen
+        _snap(2, _flags(), "created", seen=False), _snap(2, _flags(50), "running", seen=False),
+        _snap(2, _flags(50), "completed", seen=False)])
     ok = experiment_proof(clean, "2", "Green button")
     base = [("environment",), ("environment_id",), ("project",), ("fields", "btn"),
             ("state", "flags", "btn")]
     cases = [_case("clean", ok, key),
              _case("rigged", experiment_proof(rigged, "2", "7"), key),
-             _case("late", experiment_proof(late, "2", "7"), key)]
+             _case("late", experiment_proof(late, "2", "7"), key),
+             _case("blind", experiment_proof(blind, "2", "7"), key)]
     hidden_later = _hide(clean, ok, lambda e: [*base, *(
         [("state", "experiments", "7")] if e.seq == 0 else [])])
     partial = _hide(clean, ok, lambda e: [*base, ("state", "experiments", "7", "status")])
@@ -112,7 +118,7 @@ def experiment_vectors(signer: Signer, tmp: Path) -> dict[str, Any]:
     cases += [_case("hidden_later", hidden_later, key), _case("partial", partial, key),
               _case("cut_short", cut, key), _case("other_experiment", swapped, key),
               _case("bad_id", bad_id, key), _case("all_hidden", _hide(clean, ok, lambda e: base), key)]
-    for ledger in (clean, rigged, late):
+    for ledger in (clean, rigged, late, blind):
         ledger.close()
     assert cases[0]["result"]["clean"] and not cases[1]["result"]["clean"]
     return {"verifier": key.encode(), "origin": "vectors.flagtrail.dev/exp", "cases": cases}

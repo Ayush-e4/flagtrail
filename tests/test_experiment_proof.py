@@ -8,7 +8,7 @@ from conftest import now_iso
 
 from flagtrail.attest_verify import SNAPSHOT
 from flagtrail.experiment import experiment_proof, verify_experiment
-from flagtrail.ledger import ProofError, disclose
+from flagtrail.ledger import ProofError, Verifier, disclose
 
 LATER = time.monotonic() + 3600
 
@@ -233,3 +233,14 @@ def test_vectors_are_current(tmp_path):
         sys.path.pop(0)
     fresh = json.loads(json.dumps(experiment_vectors(deterministic_signer(), tmp_path)))
     assert fresh == json.loads((root / "tests" / "vectors" / "experiment.json").read_text())
+
+
+def test_hand_placements_out_of_sight_are_a_problem():
+    """If Flagsmith leaves identity overrides out of what flagtrail records, nobody can
+    count users placed by hand, so the experiment can't be called clean."""
+    from pathlib import Path
+
+    v = json.loads((Path(__file__).parent / "vectors" / "experiment.json").read_text())
+    blind = verify_experiment(next(c for c in v["cases"] if c["name"] == "blind")["bundle"],
+                              Verifier.parse(v["verifier"]))
+    assert not blind["clean"] and "placed by hand can't be counted" in blind["problems"][0]

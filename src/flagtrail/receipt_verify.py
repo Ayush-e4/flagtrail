@@ -116,8 +116,8 @@ def _served(e: dict[str, Any], flag: str, ident: dict[str, Any], env: dict[str, 
             raise Unsupported("it does not disclose the flag's evaluation keys")
         settings = state.get("settings")
         if _get(settings, "use_identity_overrides_in_local_eval") is not True:
-            problems.append(f"snapshot {seq}: Flagsmith did not include identity overrides in "
-                            "what flagtrail records, so an override can't be ruled out")
+            problems.append(f"snapshot {seq} doesn't show Flagsmith including identity overrides "
+                            "in what flagtrail records, so an override can't be ruled out")
         override = _listed(state, flag, ident["identifier"], env["id"], proofs, seq, problems)
         if override is not None:
             if override.get("variants"):

@@ -9,7 +9,9 @@ from typing import Any
 
 from . import attest as att
 from . import experiment as ex
+from . import receipt as rc
 from .cli_experiment import print_experiment
+from .cli_receipt import print_receipt
 from .cli_support import _config, _dump, _ledger, _origin, _trust
 from .config import Config
 from .ledger import (
@@ -41,12 +43,17 @@ def check(args: argparse.Namespace) -> int:
     keys = _trust(Config.from_env(), args.key)
     origin = _origin(Config.from_env(), args)
     try:
-        experiment = isinstance(bundle, dict) and bundle.get("format") == ex.FORMAT
-        top = bundle.get("attestation") if experiment else bundle
+        fmt = bundle.get("format") if isinstance(bundle, dict) else None
+        wrapped = fmt in (ex.FORMAT, rc.FORMAT)
+        top = bundle.get("attestation") if wrapped else bundle
         if not isinstance(top, dict) or top.get("origin") != origin:
             raise ProofError(f"the proof is for log {top.get('origin')!r}, expected {origin!r}"
                              if isinstance(top, dict) else "not a proof bundle")
-        if experiment:
+        if fmt == rc.FORMAT:
+            asked = {"identity": args.identity, "flag": args.flag, "environment": args.env}
+            return print_receipt(rc.verify_receipt(
+                bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
+        if fmt == ex.FORMAT:
             asked = {"experiment": args.experiment, "environment": args.env}
             return print_experiment(ex.verify_experiment(
                 bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))

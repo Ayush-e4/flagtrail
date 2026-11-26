@@ -42,6 +42,9 @@ test("a clean run is clean, a rigged one says why", () => {
   assert.match(rigged.deviations.join("\n"), /plan changed: hypothesis/);
   assert.match(rigged.deviations.join("\n"), /hand_placed: 0 → 1/);
   assert.equal(ft.verifyExperiment(byName("late").bundle, KEY).preRegistered, false);
+  const blind = ft.verifyExperiment(byName("blind").bundle, KEY);  // overrides out of sight
+  assert.equal(blind.clean, false);
+  assert.match(blind.problems.join("\n"), /users placed by hand can't be counted/);
 });
 
 test("bound to the question, and to the log", () => {

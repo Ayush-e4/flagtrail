@@ -121,7 +121,7 @@ function served(e: Json, flag: string, ident: ReceiptIdentity, env: AttestationR
     }
     const settings = get(state, "settings");
     if (get(settings, "use_identity_overrides_in_local_eval") !== true) {
-      problems.push(`snapshot ${seq}: Flagsmith did not include identity overrides in what flagtrail records, so an override can't be ruled out`);
+      problems.push(`snapshot ${seq} doesn't show Flagsmith including identity overrides in what flagtrail records, so an override can't be ruled out`);
     }
     const override = listed(state, flag, ident.identifier, env.id as number, proofs, seq, problems);
     if (override !== null) {

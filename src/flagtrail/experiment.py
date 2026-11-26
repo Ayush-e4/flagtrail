@@ -17,7 +17,7 @@ from typing import Any
 
 from .attest import attestation
 from .attest_verify import SNAPSHOT
-from .experiment_verify import COUNTED, ENDED, FORMAT, verify_experiment
+from .experiment_verify import COUNTED, ENDED, FORMAT, LOCAL_EVAL, verify_experiment
 from .ledger import Entry, Ledger, ProofError
 from .ledger.disclose import Path
 from .ledger.proofs import _covering_checkpoint
@@ -61,7 +61,7 @@ def experiment_proof(ledger: Ledger, environment: str, experiment: str) -> dict[
 
     def extra(e: Entry) -> list[Path]:
         state = e.data.get("state") or {}
-        out: list[Path] = []
+        out: list[Path] = [("state", "settings", LOCAL_EVAL)]  # can hand placements be seen?
         if xid in _experiments(e):
             out.append(("state", "experiments", xid))
         if rollout in (state.get("segments") or {}):

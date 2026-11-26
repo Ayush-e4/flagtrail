@@ -25,6 +25,7 @@ from .ledger import ProofError, canonicalize
 
 FORMAT = "flagtrail-experiment-v1"
 COUNTED = ("identity_overrides",)
+LOCAL_EVAL = "use_identity_overrides_in_local_eval"
 PLAN = ("flag", "hypothesis", "metrics")
 ENDED = "completed"
 
@@ -101,6 +102,7 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
     first: dict[str, Any] | None = None
     plan = served = status = started = ended = name = at_start = None
     point: dict[str, Any] | None = None
+    blind: int | None = None  # a snapshot that can't show users placed by hand
     for e in entries:
         point = points.get(e["seq"], point)  # the timeline keeps only changes
         d = e["data"]
@@ -108,6 +110,10 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
                 or type(d.get("environment_id")) is not type(env_id):
             continue
         seq, at = e["seq"], e["at"]
+        state = d.get("state")
+        settings = state.get("settings") if isinstance(state, dict) else None
+        if blind is None and (not isinstance(settings, dict) or settings.get(LOCAL_EVAL) is not True):
+            blind = seq
         x, rollout = _opened(e, xid, seg, problems)
         if x is None:
             if first is not None and ended is None:
@@ -150,6 +156,9 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
     if plan is not None and plan.get("flag") is not None and plan["flag"] != flag:
         raise ProofError(f"experiment {xid} tests {_q(plan.get('flag'))}, but this "
                          f"proof attests {_q(flag)}")
+    if blind is not None:
+        problems.append(f"snapshot {blind} doesn't show Flagsmith including identity overrides "
+                        "in what flagtrail records, so users placed by hand can't be counted")
     if ended is None and att["window"]["to"] is not None:
         problems.append("the proof stops before the experiment ended")
     pre = first["status"] == "created"

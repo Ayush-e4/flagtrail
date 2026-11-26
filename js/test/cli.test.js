@@ -89,3 +89,29 @@ test("cli: refuses to run without an expected origin", () => {
   const wrong = run([write("o2.json", ledger.inclusion[0]), "--key", ledger.verifier], undefined, "other/log");
   assert.equal(wrong.status, 1);
 });
+
+test("cli: receipts say what the identity was served, and why", () => {
+  const rv = JSON.parse(readFileSync(fileURLToPath(new URL("../../tests/vectors/receipt.json", import.meta.url)), "utf8"));
+  const bundle = (prefix) => {
+    const c = rv.cases.find((x) => x.name.startsWith(prefix));
+    return { ...c.bundle, attestation: rv.attestations[Number(c.bundle.attestation.slice(1))] };
+  };
+  const check = (name, args = []) => run([write(`${name}.json`, bundle(name)), "--key", rv.verifier, ...args], undefined, rv.origin);
+  const pinned = check("pinned-1:");
+  assert.equal(pinned.status, 0, pinned.stderr);
+  assert.match(pinned.stdout, /^✓ signed receipt for identity "pinned-1", flag "pricing"/);
+  assert.match(pinned.stdout, /traits \(stated by whoever made the receipt\): plan="enterprise"/);
+  assert.match(pinned.stdout, /off, value "legacy": set for this identity by hand/);
+  assert.match(pinned.stdout, /✓ complete/);
+  const staff = check("anon-7:");
+  assert.equal(staff.status, 1);  // its last snapshot reads another flag
+  assert.match(staff.stdout, /on, value "staff": in segment staff/);
+  assert.match(staff.stdout, /not stated, so evaluated as not set: app_version, beta/);
+  assert.match(staff.stdout, /✗ snapshot 2 can't be evaluated/);
+  const split = check("anon-1:", ["--json"]);
+  assert.equal(JSON.parse(split.stdout).kind, "receipt");
+  const other = check("pinned-1:", ["--identity", "pinned-2"]);
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /not "pinned-2" \[RECEIPT_REJECTED\]/);
+  assert.equal(check("someone_elses_proof").status, 1);
+});

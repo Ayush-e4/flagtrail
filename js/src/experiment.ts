@@ -18,6 +18,7 @@ import type { VerifierInput } from "./note.js";
 export const EXPERIMENT_FORMAT = "flagtrail-experiment-v1";
 const COUNTED = ["identity_overrides"];
 const PLAN = ["flag", "hypothesis", "metrics"];
+const LOCAL_EVAL = "use_identity_overrides_in_local_eval";
 
 type Json = { readonly [key: string]: JsonValue };
 
@@ -130,6 +131,7 @@ function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options
   let ended: string | null = null;
   let name: JsonValue = null;
   let point: TimelinePoint | undefined;
+  let blind: number | null = null; // a snapshot that can't show users placed by hand
   for (const { entry: e, redacted } of entries) {
     point = points.get(e["seq"] as number) ?? point;
     const d = e["data"];
@@ -138,6 +140,7 @@ function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options
     const seq = e["seq"] as number;
     const at = e["at"] as string;
     const state = get(d, "state");
+    if (blind === null && get(get(state, "settings"), LOCAL_EVAL) !== true) blind = seq;
     const x = get(get(state, "experiments"), id);
     const rollout = get(get(state, "segments"), seg);
     for (const r of redacted) {
@@ -188,6 +191,9 @@ function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options
   const tested = plan ? plan["flag"] : null;
   if (tested !== null && tested !== undefined && tested !== flag) {
     reject(`experiment ${id} tests ${q(tested)}, but this proof attests ${q(flag)}`);
+  }
+  if (blind !== null) {
+    problems.push(`snapshot ${blind} doesn't show Flagsmith including identity overrides in what flagtrail records, so users placed by hand can't be counted`);
   }
   if (ended === null && att.window.to !== null) problems.push("the proof stops before the experiment ended");
   const reg = first as ExperimentResult["registered"];

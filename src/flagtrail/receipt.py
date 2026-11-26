@@ -42,10 +42,13 @@ def receipt(ledger: Ledger, environment: str, flag: str, identifier: str, start:
     traits = check_traits(dict(traits or {}))
     sk = identities.secret(ledger.signer)
     keys_seen: set[str] = set()
+    flag_seen = False
 
     def extra(e: Entry) -> list[Path]:
+        nonlocal flag_seen
         state = e.data.get("state") or {}
         f = (state.get("flags") or {}).get(flag) or {}
+        flag_seen = flag_seen or bool(f)
         out: list[Path] = [("state", "settings", s) for s in SETTINGS]
         ev = state.get("eval")
         if isinstance(ev, dict):
@@ -62,6 +65,8 @@ def receipt(ledger: Ledger, environment: str, flag: str, identifier: str, start:
 
     att = attestation(ledger, environment, flag, start, end, segments=True, count=COUNTED,
                       extra=extra)
+    if not flag_seen:
+        raise ProofError(f"{environment!r} had no flag {flag!r} in that period")
     mine = vrf.public_key(sk).hex()
     proofs = {mine: identities.prove(sk, att["environment_id"], identifier)} \
         if mine in keys_seen else {}  # snapshots indexed under an older key stay unprovable
