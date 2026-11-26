@@ -64,6 +64,12 @@ was signed by the pinned key, but whoever holds that key on the flagtrail host
 could have re-signed a rewritten history. With it, every proof must also fit a
 log that this witness has watched only ever grow. `verify_entry` reports
 `witnessed: true` or `false`; say which one applies when you present evidence.
+The first check with a new witness file is never witnessed, because there is
+no history yet to compare against.
+
+Environments are named by id, by name, or as `Project/Environment`. A name
+that several projects share, such as "Production", is refused: ask which
+project the user means.
 
 ## Workflows
 

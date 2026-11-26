@@ -79,6 +79,12 @@ keys are always pinned by whoever runs the check.
    [`deploy/witness.github-workflow.yml`](deploy/witness.github-workflow.yml) does
    this every 15 minutes and commits the state to git. The MCP server can keep a
    witness too (`FLAGTRAIL_WITNESS_FILE`).
+
+   A witness trusts the first checkpoint it sees, and from then on holds the
+   log to it. Runs sharing a state file take turns (it is locked), and writes
+   are atomic. A missing state file means starting again from trust on first
+   use, so treat an unexplained missing file as an incident; never delete one
+   to make an error go away.
 6. **Give flagtrail a read-only role on Flagsmith's database.** It enables
    corroboration and reconciliation, and optionally strict mode. The grants
    are in [`deploy/demo/grants.sql`](deploy/demo/grants.sql). flagtrail only ever runs

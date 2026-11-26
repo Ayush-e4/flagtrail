@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.params import Depends
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from .. import queries
+from .. import incident, queries
 from ..attacks import ATTACKS, run_attack
 from ..ledger import inclusion_bundle
 from ..ledger.proofs import ProofError
@@ -88,7 +88,7 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
     def state_diff(environment: str = TEXT, start: str = Query(alias="from", max_length=64),
                    end: str | None = Query(None, alias="to", max_length=64)) -> dict[str, Any]:
         try:
-            result = queries.state_diff(rt.ledger, environment, start, end)
+            result = incident.state_diff(rt.ledger, environment, start, end)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         if result is None:

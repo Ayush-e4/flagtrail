@@ -27,11 +27,11 @@ def parse_time(value: str) -> str:
     """Any ISO 8601 time -> the trail's own UTC format, so comparisons are exact."""
     try:
         t = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-    except ValueError:
-        raise ValueError(f"not an ISO 8601 time: {value[:40]!r}") from None
-    if t.tzinfo is None:
-        t = t.replace(tzinfo=timezone.utc)
-    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    except (ValueError, OverflowError):  # 9999-12-31T23:59-05:00 overflows when made UTC
+        raise ValueError(f"not a usable ISO 8601 time: {value[:40]!r}") from None
 
 
 def _entries(ledger: Ledger, **filters: Any) -> Any:
@@ -43,13 +43,39 @@ def _entries(ledger: Ledger, **filters: Any) -> Any:
             continue
 
 
+def resolve_environment(ledger: Ledger, environment: str) -> str:
+    """A numeric id, a name, or "Project/Name" -> the environment's id.
+
+    Every Flagsmith project has a "Production", so a bare name shared by several
+    projects is refused rather than silently mixing their histories.
+    """
+    environment = environment.strip()
+    if environment.isdigit():
+        return environment
+    project, _, name = environment.rpartition("/")
+    for want_project, want_name in ((project.strip(), name.strip()), ("", environment)):
+        found: dict[str, str] = {}
+        for e in _entries(ledger, kind=SNAPSHOT):
+            d = e.data if isinstance(e.data, dict) else {}
+            if d.get("environment") == want_name and want_project in ("", d.get("project")):
+                found.setdefault(str(d.get("environment_id")), f"{d.get('project')}/{want_name}")
+        if len(found) > 1:
+            names = ", ".join(sorted(found.values()))
+            raise ValueError(f"{environment!r} matches several environments ({names}); "
+                             "name it as 'Project/Environment' or by its numeric id")
+        if found:
+            return next(iter(found))
+    return environment  # unknown: queries find nothing
+
+
 def state_at(ledger: Ledger, environment: str, time: str) -> dict[str, Any] | None:
     """What did ``environment`` serve at ``time`` (ISO 8601)? With proof."""
     time = parse_time(time)
+    env_id = resolve_environment(ledger, environment)
     best = None
     for e in _entries(ledger, kind=SNAPSHOT):
         d = e.data if isinstance(e.data, dict) else {}
-        if e.at <= time and environment in (d.get("environment"), str(d.get("environment_id"))):
+        if e.at <= time and str(d.get("environment_id")) == env_id:
             best = e
             break
     if best is None:
@@ -66,11 +92,12 @@ def flag_history(ledger: Ledger, flag: str, environment: str | None = None,
                  limit: int = 50) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     prefix = f"flags.{flag}."
+    env_id = resolve_environment(ledger, environment) if environment else None
     for e in _entries(ledger):
         if len(out) >= limit:
             break
         d = e.data if isinstance(e.data, dict) else {}
-        if environment and environment not in (d.get("environment"), str(d.get("environment_id"))):
+        if env_id is not None and str(d.get("environment_id")) != env_id:
             continue
         if e.kind == "flagsmith.flag" and d.get("feature") == flag:
             out.append(e.to_dict())
@@ -116,38 +143,3 @@ def evidence_pack(ledger: Ledger, report: Report, verifier_keys: list[str],
         "latest_checkpoint": checkpoints[-1] if checkpoints else None,
     }
 
-
-def state_diff(ledger: Ledger, environment: str, start: str,
-               end: str | None = None) -> dict[str, Any] | None:
-    """What changed in what ``environment`` served between two moments, and what was
-    reported or alerted in between: the first question of every flag incident."""
-    from .flagsmith.snapshot import describe, diff
-
-    end = parse_time(end) if end else datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-    start = parse_time(start)
-    if start > end:
-        raise ValueError("the start time is after the end time")
-    before, after = state_at(ledger, environment, start), state_at(ledger, environment, end)
-    if before is None or after is None:
-        return None
-    changes = diff(before["state"], after["state"])
-    reported: list[dict[str, Any]] = []
-    alerts: list[dict[str, Any]] = []
-    for e in _entries(ledger):
-        if e.at < start or len(reported) + len(alerts) >= MAX_EXPORT:
-            break
-        d = e.data if isinstance(e.data, dict) else {}
-        if e.at > end:
-            continue
-        if e.kind == "flagtrail.alert":
-            alerts.append({"seq": e.seq, "at": e.at, "code": d.get("code"), "title": d.get("title")})
-        elif e.kind == "flagsmith.flag" and environment in (d.get("environment"),
-                                                             str(d.get("environment_id"))):
-            reported.append({"seq": e.seq, "at": e.at, "actor": d.get("actor"),
-                             "feature": d.get("feature"), "after": d.get("after")})
-    side = ("snapshot_seq", "snapshot_at")
-    return {"environment": after["environment"],
-            "from": {"time": start, **{k: before[k] for k in side}},
-            "to": {"time": end, **{k: after[k] for k in side}},
-            "changes": changes, "summary": [describe(c) for c in changes],
-            "reported": reported[::-1], "alerts": alerts[::-1]}

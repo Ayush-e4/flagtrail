@@ -45,3 +45,22 @@ test("witness: untrusted key, wrong origin, unreadable state", () => {
   assert.equal(check(cp(4), "garbage").code, "WITNESS_UNREADABLE");
   assert.throws(() => ft.witnessCheckpoint({ latest: cp(4), held: null, keys: KEY, origin: "" }), TypeError);
 });
+
+test("witness cli: refuses to share a state file with a running witness", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "ft-witness-"));
+  try {
+    const state = join(dir, "w");
+    writeFileSync(state + ".jslock", "");
+    const cli = new URL("../dist/cli.js", import.meta.url).pathname;
+    const r = spawnSync(process.execPath, [cli, "witness", "--url", "http://127.0.0.1:9", "--state", state,
+      "--key", KEY, "--origin", ORIGIN], { encoding: "utf8" });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /another witness is using/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

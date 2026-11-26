@@ -111,3 +111,42 @@ def test_cli_exit_codes(runtime, served, tmp_path, monkeypatch, capsys):
     assert cli(args) == 0 and "FIRST_SEEN" in capsys.readouterr().out
     (tmp_path / "w").write_text(Checkpoint(runtime.config.origin, 99, b"\x00" * 32).sign(runtime.ledger.signer))
     assert cli(args) == 1 and "LOG_ROLLED_BACK" in capsys.readouterr().out
+
+
+def test_concurrent_runs_never_forget_a_newer_checkpoint(runtime, served, tmp_path):
+    import threading
+
+    state = tmp_path / "w.checkpoint"
+    old_note = runtime.ledger.latest_checkpoint().encode()
+    grow(runtime)
+    grow(runtime)
+    stalled, release = threading.Event(), threading.Event()
+
+    def slow_fetch(path):  # run A saw the old checkpoint, then stalled before saving it
+        stalled.set()
+        release.wait(5)
+        return old_note
+
+    a = threading.Thread(target=witness, args=(slow_fetch, WitnessFile(state),
+                                               [runtime.ledger.signer.verifier()], runtime.config.origin))
+    a.start()
+    stalled.wait(5)
+    b = threading.Thread(target=check, args=(runtime, served, state))
+    b.start()
+    b.join(0.3)
+    assert b.is_alive()  # B waits for A's lock instead of racing it
+    release.set()
+    a.join(5)
+    b.join(5)
+    held = Checkpoint.parse_body(state.read_text().split("\n\n")[0] + "\n")
+    assert held.size == runtime.ledger.size  # the newer checkpoint won
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_consistency_endpoint_hides_unsigned_growth(runtime, served):
+    sealed = runtime.ledger.size
+    raw, sig = signed(flag_webhook(2, "Production", "checkout_v2", False))
+    runtime.recorder.ingest_webhook(raw, sig)  # appended, not sealed yet
+    assert runtime.ledger.size == sealed + 1
+    assert served.get(f"/api/consistency?from=1&to={sealed + 1}").status_code == 404
+    assert served.get(f"/api/consistency?from=1&to={sealed}").status_code == 200

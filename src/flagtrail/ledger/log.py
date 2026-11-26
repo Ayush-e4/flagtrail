@@ -108,6 +108,16 @@ class Ledger:
     def latest_checkpoint(self) -> str | None:
         return self.store.latest_checkpoint()
 
+    def signed_consistency_proof(self, old_size: int, new_size: int) -> list[bytes] | None:
+        """RFC 9162 consistency proof between two sizes no larger than the latest signed
+        checkpoint, or None: unsigned growth is nobody's business yet."""
+        with self._lock:
+            note = self.store.latest_checkpoint()
+            signed = int(note.split("\n", 2)[1]) if note else 0
+            if not 1 <= old_size <= new_size <= signed:
+                return None
+            return self.tree.consistency_proof(old_size, new_size)
+
     # -- writing -------------------------------------------------------------
 
     def append(self, kind: str, data: Any, *, at: str | None = None) -> Entry:

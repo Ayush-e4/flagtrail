@@ -146,6 +146,10 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail log` / `show` / `history <flag>` | Read the trail |
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
+
+`<env>` is an environment id, a name, or `Project/Environment` when several
+projects share a name (every project has a "Production", so a shared name is
+refused rather than mixing projects).
 | `flagtrail prove <seq>` / `check <file>` | Write / check a proof that one entry is in the signed log |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |

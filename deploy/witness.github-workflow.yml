@@ -2,6 +2,8 @@
 # Copy to .github/workflows/flagtrail-witness.yml in a repository the flagtrail
 # host can't push to (ideally owned by your auditors), and set repository variables:
 #   FLAGTRAIL_URL, FLAGTRAIL_ORIGIN, FLAGTRAIL_TRUSTED_KEYS  (public values, not secrets)
+#   FLAGTRAIL_REF  a full commit SHA of flagtrail you have reviewed. The witness is only as
+#                  trustworthy as the code it runs, so never install it by name alone.
 # Every run must extend the checkpoint committed by the previous run. A rollback,
 # fork or rewrite fails the job, and git history keeps every checkpoint ever seen.
 name: flagtrail witness
@@ -20,17 +22,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}  # the witness step gets no push credential
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Witness
         env:
           FLAGTRAIL_ORIGIN: ${{ vars.FLAGTRAIL_ORIGIN }}
           FLAGTRAIL_TRUSTED_KEYS: ${{ vars.FLAGTRAIL_TRUSTED_KEYS }}
           URL: ${{ vars.FLAGTRAIL_URL }}
-        run: uvx flagtrail witness --url "$URL" --state witness/checkpoint
+          REF: ${{ vars.FLAGTRAIL_REF }}
+        run: |
+          [[ "$REF" =~ ^[0-9a-f]{40}$ ]] || { echo "set FLAGTRAIL_REF to a full commit SHA"; exit 2; }
+          uvx --from "git+https://github.com/Ayush-e4/flagtrail@$REF" flagtrail witness \
+            --url "$URL" --state witness/checkpoint
       - name: Commit the accepted checkpoint
+        env: {GH_TOKEN: "${{ github.token }}"}
         run: |
           git config user.name "flagtrail witness"
           git config user.email "flagtrail-witness@users.noreply.github.com"
           git add witness/checkpoint
-          git diff --cached --quiet || git commit -m "witness: $(sed -n 2p witness/checkpoint) entries"
-          git push
+          git diff --cached --quiet || git -c core.hooksPath=/dev/null commit -m "witness: $(sed -n 2p witness/checkpoint) entries"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD

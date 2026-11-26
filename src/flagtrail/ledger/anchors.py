@@ -13,8 +13,10 @@ bad file can never hide the good ones.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -192,9 +194,17 @@ class WitnessFile:
         return records[0] if records else None
 
     def publish(self, signed_checkpoint: str) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(signed_checkpoint, encoding="utf-8")
-        tmp.replace(self.path)
+        """Atomic and durable: a crash leaves the old or the new checkpoint, never half."""
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(signed_checkpoint)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
 
 
 class WebhookAnchor:

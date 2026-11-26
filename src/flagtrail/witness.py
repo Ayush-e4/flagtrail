@@ -18,9 +18,11 @@ seen, even by rewriting every anchor on that host.
 
 from __future__ import annotations
 
+import contextlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from pathlib import Path
 
 from .ledger import Checkpoint, ProofError, Verifier, WitnessFile, verify_consistency_bundle
 from .ledger.proofs import CONSISTENCY_FORMAT
@@ -40,7 +42,32 @@ def _fail(code: str, message: str, size: int | None = None) -> Result:
     return Result(False, code, message, size)
 
 
+@contextlib.contextmanager
+def exclusive(state: Path) -> Iterator[None]:
+    """One witness run per state file at a time. Without it, a slow run could save an
+    older checkpoint over a newer one, and the witness would forget what it saw."""
+    with open(state.with_name(state.name + ".lock"), "a") as fh:
+        try:
+            import fcntl
+        except ImportError:  # pragma: no cover - non-POSIX
+            yield
+            return
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
 def witness(fetch: Fetch, state: WitnessFile, verifiers: list[Verifier], origin: str) -> Result:
+    if not verifiers or not origin:
+        raise ValueError("a witness needs pinned trust: --key/FLAGTRAIL_TRUSTED_KEYS and "
+                         "--origin/FLAGTRAIL_ORIGIN")
+    with exclusive(state.path):
+        return _witness(fetch, state, verifiers, origin)
+
+
+def _witness(fetch: Fetch, state: WitnessFile, verifiers: list[Verifier], origin: str) -> Result:
     if not verifiers or not origin:
         raise ValueError("a witness needs pinned trust: --key/FLAGTRAIL_TRUSTED_KEYS and "
                          "--origin/FLAGTRAIL_ORIGIN")

@@ -118,6 +118,9 @@ def test_unwitnessed_proofs_say_so(runtime, api):
 
 def test_witnessed_proofs_and_a_resigned_fork(runtime, api, tmp_path):
     state = str(tmp_path / "witness")
+    first = tools_for(runtime, api, witness=state).verify_entry(1)
+    assert first["verified"] is True and first["witnessed"] is False  # trust on first use, said so
+    assert "just started" in first["meaning"]
     r = tools_for(runtime, api, witness=state).verify_entry(1)
     assert r["verified"] is True and r["witnessed"] is True
     # the host owner, holding the real key, serves a re-signed history of the same size

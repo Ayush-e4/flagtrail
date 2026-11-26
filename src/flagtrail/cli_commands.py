@@ -7,7 +7,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from . import posture, queries
+from . import incident, posture, queries
 from .cli_output import print_entry, print_report
 from .cli_support import _anchors, _config, _dump, _ledger, _origin, _trust, git_anchors
 from .config import Config
@@ -157,7 +157,7 @@ def at(args: argparse.Namespace) -> int:
 
 
 def diff(args: argparse.Namespace) -> int:
-    r = queries.state_diff(_ledger(_config(args)), args.environment, args.start, args.end)
+    r = incident.state_diff(_ledger(_config(args)), args.environment, args.start, args.end)
     if r is None:
         raise ValueError("no snapshot of that environment at one of those times")
     if args.json:

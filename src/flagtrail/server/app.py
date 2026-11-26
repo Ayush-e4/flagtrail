@@ -111,9 +111,9 @@ def create_app(rt: Runtime, *, start_watcher: bool = True) -> FastAPI:
                     end: int = Query(alias="to", ge=1)) -> dict[str, Any]:
         """Proof that the log at size ``to`` extends the log at size ``from``: hashes only,
         so public like the checkpoint. Witnesses pair it with checkpoints they hold."""
-        if start > end or end > rt.ledger.size:
-            raise HTTPException(404, "no such sizes in this log")
-        proof = rt.ledger.tree.consistency_proof(start, end)
+        proof = rt.ledger.signed_consistency_proof(start, end)
+        if proof is None:
+            raise HTTPException(404, "no such signed sizes in this log")
         return {"from": start, "to": end, "proof": [base64.b64encode(h).decode() for h in proof]}
 
     add_api_routes(app, rt, [Depends(auth)])

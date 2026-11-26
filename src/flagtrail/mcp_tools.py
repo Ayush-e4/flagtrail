@@ -149,26 +149,28 @@ class Tools:
             entry = verify_inclusion_bundle(bundle, *self.verifiers)
             if entry.get("seq") != int(seq):
                 raise ProofError("proof is for another entry")
-            witnessed = self._witnessed(bundle["checkpoint"])
-        except (ProofError, ValueError, TrailAPIError) as exc:
+            witnessed, note = self._witnessed(bundle["checkpoint"])
+        except (ProofError, ValueError, TrailAPIError, AttributeError, TypeError, KeyError) as exc:
             return {"verified": False, "reason": f"PROOF REJECTED: {exc}"}
         meaning = ("this exact entry is in the log signed by a pinned key, unchanged since it was "
                    "signed")
-        if witnessed:
-            meaning += ", and that log only ever grew since this witness first saw it"
-        else:
-            meaning += ". Not witnessed: whoever holds the signing key could have re-signed a "\
-                       "rewritten history; set FLAGTRAIL_WITNESS_FILE to rule that out"
+        meaning += (", and that log only ever grew since this witness first saw it" if witnessed
+                    else f". Not witnessed: {note}")
         return {"verified": True, "witnessed": witnessed, "origin": self.origin,
                 "tree_size": bundle.get("tree_size"), "entry": entry, "meaning": meaning}
 
-    def _witnessed(self, note: str) -> bool:
+    def _witnessed(self, note: str) -> tuple[bool, str]:
         """Advance the witness, then prove the proof's checkpoint is part of what it holds."""
         if self.witness is None:
-            return False
+            return False, ("whoever holds the signing key could have re-signed a rewritten "
+                           "history; set FLAGTRAIL_WITNESS_FILE to rule that out")
         result = witness(self.client.raw, self.witness, self.verifiers, self.origin or "")
         if not result.ok:
             raise ProofError(f"witness check failed, {result.code}: {result.message}")
+        if result.code == "FIRST_SEEN":  # nothing earlier to hold the log to: trust on first use
+            return False, ("this witness has just started (no earlier history to compare with); "
+                           "later checks are covered. If its state file should exist, find out why "
+                           "it doesn't")
         held = self.witness.newest()
         held_note = held.text if held and held.text else ""
         cp = Checkpoint.verify(note, *self.verifiers)
@@ -178,8 +180,8 @@ class Tools:
         if cp.size == top.size:
             if cp.root != top.root:
                 raise ProofError("the proof's checkpoint conflicts with the witnessed log (a fork)")
-            return True
+            return True, ""
         reply = self.client.get("/api/consistency", **{"from": cp.size, "to": top.size})
         verify_consistency_bundle({"format": CONSISTENCY_FORMAT, "old": note, "new": held_note,
                                    "proof": reply.get("proof")}, *self.verifiers)
-        return True
+        return True, ""

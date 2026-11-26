@@ -6,7 +6,7 @@
  *     flagtrail-verify witness --url <flagtrail URL> --state <file> --key <key> --origin <origin> [--json]
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 
 import { witnessCheckpoint, type WitnessResult } from "./witness.js";
 
@@ -52,6 +52,33 @@ function parse(argv: readonly string[]): WitnessArgs | "help" {
   return { url: out.url.replace(/\/+$/, ""), state: out.state, keys: out.keys, origin, json: !!out.json };
 }
 
+/** Atomic and durable: a crash leaves the old or the new checkpoint, never half. */
+function save(state: string, text: string): void {
+  const tmp = `${state}.${process.pid}.${Date.now()}.tmp`;
+  const fd = openSync(tmp, "wx", 0o600);
+  try {
+    writeSync(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+  renameSync(tmp, state);
+}
+
+/** One run per state file: a slow run must never save an older checkpoint over a newer one. */
+function lock(state: string): () => void {
+  const path = `${state}.jslock`; // not ".lock": the Python witness keeps that file for flock
+  let fd: number;
+  try {
+    fd = openSync(path, "wx", 0o600);
+  } catch (err) {
+    if ((err as { code?: string }).code !== "EEXIST") throw err;
+    throw new Error(`another witness is using ${state} (if none is running, delete ${path})`);
+  }
+  closeSync(fd);
+  return () => unlinkSync(path);
+}
+
 export async function runWitness(argv: readonly string[]): Promise<number> {
   let args: WitnessArgs | "help";
   let result: WitnessResult;
@@ -61,19 +88,11 @@ export async function runWitness(argv: readonly string[]): Promise<number> {
       console.log(WITNESS_USAGE);
       return 0;
     }
-    const held = existsSync(args.state) ? readFileSync(args.state, "utf8") : null;
-    const latest = await get(args.url, "/api/checkpoint");
-    const input = { latest, held, keys: args.keys, origin: args.origin };
-    result = witnessCheckpoint(input);
-    if (result.code === "PROOF_REQUIRED" && result.proofRange) {
-      const { from, to } = result.proofRange;
-      const reply = JSON.parse(await get(args.url, `/api/consistency?from=${from}&to=${to}`)) as { proof?: unknown };
-      const proof = Array.isArray(reply.proof) ? reply.proof.map(String) : [];
-      result = witnessCheckpoint({ ...input, proof });
-    }
-    if (result.ok && result.accept !== undefined && result.code !== "UNCHANGED") {
-      writeFileSync(args.state + ".tmp", result.accept, { mode: 0o600 });
-      renameSync(args.state + ".tmp", args.state);
+    const unlock = lock(args.state);
+    try {
+      result = await check(args);
+    } finally {
+      unlock();
     }
   } catch (err) {
     console.error(`flagtrail-verify witness: ${err instanceof Error ? err.message : String(err)}`);
@@ -83,4 +102,19 @@ export async function runWitness(argv: readonly string[]): Promise<number> {
   if (args.json) console.log(JSON.stringify({ ok, code, message, size: size ?? null }));
   else console.log(`${ok ? "✓" : "✗"} ${code}: ${message}`);
   return ok ? 0 : 1;
+}
+
+async function check(args: WitnessArgs): Promise<WitnessResult> {
+  const held = existsSync(args.state) ? readFileSync(args.state, "utf8") : null;
+  const latest = await get(args.url, "/api/checkpoint");
+  const input = { latest, held, keys: args.keys, origin: args.origin };
+  let result = witnessCheckpoint(input);
+  if (result.code === "PROOF_REQUIRED" && result.proofRange) {
+    const { from, to } = result.proofRange;
+    const reply = JSON.parse(await get(args.url, `/api/consistency?from=${from}&to=${to}`)) as { proof?: unknown };
+    const proof = Array.isArray(reply.proof) ? reply.proof.map(String) : [];
+    result = witnessCheckpoint({ ...input, proof });
+  }
+  if (result.ok && result.accept !== undefined && result.code !== "UNCHANGED") save(args.state, result.accept);
+  return result;
 }
