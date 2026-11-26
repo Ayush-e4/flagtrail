@@ -1,20 +1,22 @@
 """HTTP server: Flagsmith webhooks in, dashboard and verification API out.
 
 Open without a token: the signed webhook receiver, ``/healthz`` and the latest
-signed checkpoint (public by design, so witnesses can fetch it). Everything
+signed checkpoint and consistency proofs (hashes only, public by design so
+witnesses can check the log only ever grows). Everything
 else needs ``Authorization: Bearer $FLAGTRAIL_API_TOKEN``. The server refuses to
 start on a non-loopback address without one (see ``runtime.check_access``).
 """
 
 from __future__ import annotations
 
+import base64
 import hmac
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -103,6 +105,16 @@ def create_app(rt: Runtime, *, start_watcher: bool = True) -> FastAPI:
         if note is None:
             raise HTTPException(404, "not sealed yet")
         return note
+
+    @app.get("/api/consistency")
+    def consistency(start: int = Query(alias="from", ge=1),
+                    end: int = Query(alias="to", ge=1)) -> dict[str, Any]:
+        """Proof that the log at size ``to`` extends the log at size ``from``: hashes only,
+        so public like the checkpoint. Witnesses pair it with checkpoints they hold."""
+        if start > end or end > rt.ledger.size:
+            raise HTTPException(404, "no such sizes in this log")
+        proof = rt.ledger.tree.consistency_proof(start, end)
+        return {"from": start, "to": end, "proof": [base64.b64encode(h).decode() for h in proof]}
 
     add_api_routes(app, rt, [Depends(auth)])
     if (STATIC / "index.html").is_file():  # the dashboard is optional: the API works without it

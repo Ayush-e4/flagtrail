@@ -38,6 +38,23 @@ def serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def witness(args: argparse.Namespace) -> int:
+    from . import http
+    from .witness import witness as run
+
+    cfg = Config.from_env()
+    base = http.check_url(args.url.rstrip("/"))
+    Path(args.state).parent.mkdir(parents=True, exist_ok=True)
+    result = run(lambda path: http.request(base + path, timeout=15, max_bytes=1024 * 1024),
+                 WitnessFile(args.state), _trust(cfg, args.key), _origin(cfg, args))
+    if args.json:
+        print(json.dumps({"ok": result.ok, "code": result.code, "message": result.message,
+                          "size": result.size}))
+    else:
+        print(("✓ " if result.ok else "✗ ") + f"{result.code}: {oneline(result.message)}")
+    return 0 if result.ok else 1
+
+
 def mcp(args: argparse.Namespace) -> int:
     from .mcp_server import main
 

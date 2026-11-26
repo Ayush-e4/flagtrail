@@ -88,6 +88,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     s.set_defaults(fn=cmd.export)
 
+    s = sub.add_parser("witness", help="check a running flagtrail only ever appends to what this "
+                       "witness saw before; exit 1 on a rollback or rewrite")
+    s.add_argument("--url", required=True, help="flagtrail's base URL (no token needed)")
+    s.add_argument("--state", required=True, help="file holding the last accepted checkpoint; "
+                   "keep it on the auditor's side, e.g. committed by a scheduled CI job")
+    s.add_argument("--key", action="append", default=[], help="trusted verifier key (repeatable)")
+    s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd.witness)
+
     s = sub.add_parser("mcp", help="MCP server (stdio) for AI agents: read-only questions and "
                        "locally checked proofs about a running flagtrail (FLAGTRAIL_URL)")
     s.set_defaults(fn=cmd.mcp)

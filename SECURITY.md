@@ -65,9 +65,23 @@ keys are always pinned by whoever runs the check.
 
    The witness file remembers the last checkpoint they accepted, so even a
    full, consistent rollback of the host is caught (`LOG_ROLLED_BACK`).
+
+   Auditors without database access can witness the running service instead,
+   using only its public checkpoint and consistency proofs:
+
+   ```
+   flagtrail witness --url https://flagtrail.example.com --state prod.witness
+   ```
+
+   This fails on a rollback, or on a fork or rewrite of anything it has seen,
+   even one re-signed with the real key. Run it on a schedule and keep the state
+   somewhere the flagtrail host can't write.
+   [`deploy/witness.github-workflow.yml`](deploy/witness.github-workflow.yml) does
+   this every 15 minutes and commits the state to git. The MCP server can keep a
+   witness too (`FLAGTRAIL_WITNESS_FILE`).
 6. **Give flagtrail a read-only role on Flagsmith's database.** It enables
    corroboration and reconciliation, and optionally strict mode. The grants
-   are in `src/flagtrail/flagsmith/reconcile.py`. flagtrail only ever runs
+   are in [`deploy/demo/grants.sql`](deploy/demo/grants.sql). flagtrail only ever runs
    SELECTs; the role should not be able to write.
 7. **Protect the API.**
    - Set `FLAGTRAIL_API_TOKEN` (16+ characters). flagtrail refuses to listen

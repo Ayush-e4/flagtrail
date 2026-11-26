@@ -64,9 +64,8 @@ services:
   # Read-only Postgres role for flagtrail (deploy/demo/grants.sql).
   flagsmith-grants:
     image: postgres:15.5-alpine
-    command: >-
-      psql -h postgres -U postgres -d flagsmith
-      -v ro_password=${FLAGTRAIL_RO_PASSWORD:-flagtrail-ro-demo} -f /grants.sql
+    command: [psql, -h, postgres, -U, postgres, -d, flagsmith,
+              -v, "ro_password=${FLAGTRAIL_RO_PASSWORD:-flagtrail-ro-demo}", -f, /grants.sql]
     environment: {PGPASSWORD: "${POSTGRES_PASSWORD:-flagtrail-demo}"}
     volumes: [./deploy/demo/grants.sql:/grants.sql:ro]
     depends_on: {flagsmith-migrate: {condition: service_completed_successfully}}

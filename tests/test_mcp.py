@@ -7,8 +7,8 @@ import pytest
 from conftest import flag_webhook, signed
 from fastapi.testclient import TestClient
 
-from flagtrail.ledger import Signer
-from flagtrail.mcp_server import Tools, TrailAPIError, build_server
+from flagtrail.ledger import Checkpoint, Signer
+from flagtrail.mcp_server import Tools, TrailAPIError, TrailClient, build_server
 from flagtrail.server.app import create_app
 
 
@@ -24,6 +24,12 @@ class ApiOverTestClient:
             raise TrailAPIError(path, r.status_code, r.text)
         body = r.json()
         return self.tamper(path, body) if self.tamper else body
+
+    def raw(self, path):
+        r = self.tc.get(path)
+        if r.status_code != 200:
+            raise TrailAPIError(path, r.status_code, r.text)
+        return self.tamper(path, r.content) if self.tamper else r.content
 
 
 @pytest.fixture
@@ -41,7 +47,8 @@ def api(runtime):
 def tools_for(runtime, api, **kw):
     origin = kw.pop("origin", runtime.config.origin)
     keys = kw.pop("keys", runtime.config.trusted_keys)
-    return Tools(ApiOverTestClient(api, **kw), origin, keys)
+    witness = kw.pop("witness", None)
+    return Tools(ApiOverTestClient(api, **kw), origin, keys, witness)
 
 
 def test_status_changes_history_and_state(runtime, api):
@@ -95,3 +102,36 @@ def test_server_exposes_only_read_only_tools(runtime, api):
     assert all(t.annotations.read_only_hint and not t.annotations.destructive_hint for t in tools)
     result = asyncio.run(server.call_tool("verify_entry", {"seq": 1}))
     assert result.is_error is False and '"verified": true' in result.content[0].text
+
+
+def test_history_keeps_the_evidence(runtime, api):
+    hist = tools_for(runtime, api).flag_history("checkout_v2", "Production")
+    snap = next(h for h in hist if h["kind"] == "flagsmith.snapshot")
+    assert snap["changes"] and "explained_by" in snap
+
+
+def test_unwitnessed_proofs_say_so(runtime, api):
+    r = tools_for(runtime, api).verify_entry(1)
+    assert r["verified"] is True and r["witnessed"] is False and "Not witnessed" in r["meaning"]
+
+
+def test_witnessed_proofs_and_a_resigned_fork(runtime, api, tmp_path):
+    state = str(tmp_path / "witness")
+    r = tools_for(runtime, api, witness=state).verify_entry(1)
+    assert r["verified"] is True and r["witnessed"] is True
+    # the host owner, holding the real key, serves a re-signed history of the same size
+    fork = Checkpoint(runtime.config.origin, runtime.ledger.size, b"\x07" * 32).sign(runtime.ledger.signer)
+
+    def lie(path, body):
+        return fork.encode() if path == "/api/checkpoint" else body
+
+    r = tools_for(runtime, api, witness=state, tamper=lie).verify_entry(1)
+    assert r["verified"] is False and "HISTORY_REWRITTEN" in r["reason"]
+
+
+def test_token_never_sent_over_remote_plain_http():
+    with pytest.raises(ValueError, match="plain http"):
+        TrailClient("http://flagtrail.example.com", "secret-token")
+    TrailClient("http://127.0.0.1:8080", "secret-token")
+    TrailClient("https://flagtrail.example.com", "secret-token")
+    TrailClient("http://flagtrail.internal:8080", "secret-token", allow_http=True)

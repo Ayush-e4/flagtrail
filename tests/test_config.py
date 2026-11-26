@@ -24,6 +24,21 @@ def test_missing_secret_file_fails_closed(tmp_path, monkeypatch):
         Config.from_env()
 
 
+def test_empty_secret_file_fails_closed(tmp_path, monkeypatch):
+    keys = tmp_path / "keys"
+    keys.write_text("\n")
+    monkeypatch.setenv("FLAGTRAIL_TRUSTED_KEYS_FILE", str(keys))
+    with pytest.raises(ValueError, match="is empty"):
+        Config.from_env()
+
+
+def test_signing_key_never_from_a_secret_file(tmp_path, monkeypatch):
+    key = tmp_path / "k"
+    key.write_text("PRIVATE+KEY+...")
+    monkeypatch.setenv("FLAGTRAIL_SIGNING_KEY_FILE", str(key))
+    assert Config.from_env().signing_key is None  # FLAGTRAIL_KEY_FILE is the checked path
+
+
 def test_file_suffix_only_for_secrets(tmp_path, monkeypatch):
     other = tmp_path / "origin"
     other.write_text("evil.example/log")

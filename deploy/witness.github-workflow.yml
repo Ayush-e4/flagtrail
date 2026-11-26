@@ -1,0 +1,36 @@
+# An independent witness for a flagtrail deployment, run by GitHub Actions.
+# Copy to .github/workflows/flagtrail-witness.yml in a repository the flagtrail
+# host can't push to (ideally owned by your auditors), and set repository variables:
+#   FLAGTRAIL_URL, FLAGTRAIL_ORIGIN, FLAGTRAIL_TRUSTED_KEYS  (public values, not secrets)
+# Every run must extend the checkpoint committed by the previous run. A rollback,
+# fork or rewrite fails the job, and git history keeps every checkpoint ever seen.
+name: flagtrail witness
+
+on:
+  schedule: [{cron: "*/15 * * * *"}]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # commit the new checkpoint
+
+concurrency: {group: flagtrail-witness, cancel-in-progress: false}
+
+jobs:
+  witness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Witness
+        env:
+          FLAGTRAIL_ORIGIN: ${{ vars.FLAGTRAIL_ORIGIN }}
+          FLAGTRAIL_TRUSTED_KEYS: ${{ vars.FLAGTRAIL_TRUSTED_KEYS }}
+          URL: ${{ vars.FLAGTRAIL_URL }}
+        run: uvx flagtrail witness --url "$URL" --state witness/checkpoint
+      - name: Commit the accepted checkpoint
+        run: |
+          git config user.name "flagtrail witness"
+          git config user.email "flagtrail-witness@users.noreply.github.com"
+          git add witness/checkpoint
+          git diff --cached --quiet || git commit -m "witness: $(sed -n 2p witness/checkpoint) entries"
+          git push

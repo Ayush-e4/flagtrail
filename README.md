@@ -124,7 +124,9 @@ The short version:
 3. Add an anchor that the host owner can't rewrite: a pushed git repository,
    an object-locked bucket mount, or a webhook witness.
 4. Run `flagtrail connect`, then `flagtrail serve`.
-5. Auditors run `flagtrail verify` from their own machines or from CI.
+5. Auditors run `flagtrail verify` from their own machines, or run `flagtrail
+   witness` on a schedule. A witness holds the service to the history it has
+   already seen, using public hashes only, no token needed.
 
 Startup checks log every weak spot in the deployment, such as a key next to
 the data, no external anchor, or no API token. `/api/status` reports them too.
@@ -145,6 +147,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail prove <seq>` / `check <file>` | Write / check a proof that one entry is in the signed log |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
+| `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
 | `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
 | `flagtrail mcp` | MCP server for AI agents |
 
@@ -170,8 +173,9 @@ npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flag
 - `get_entry`
 - `verify_entry`
 
-`verify_entry` checks proofs locally against the keys you pin. An agent never
-has to take the server's word for anything.
+`verify_entry` checks proofs locally against the keys you pin, and against a
+witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
+server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches
 an agent to investigate incidents with it. It answers questions like "who
 changed this flag?" and "what was production serving at 02:14?", triages each

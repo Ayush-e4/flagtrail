@@ -20,13 +20,13 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 
 | MCP tool | Use it for |
 |---|---|
-| `trail_status` | First call, every time. `intact: false` means stop and report tampering |
+| `trail_status` | First call, every time. `intact: false` means stop and report tampering; `null` means not verified yet (just started), so retry in a few seconds |
 | `list_alerts` | What flagtrail flagged, newest first |
 | `recent_changes` | Who changed what recently |
 | `flag_history(flag, environment?)` | The full story of one flag, oldest first |
 | `state_at(environment, time)` | Exactly what an environment served at a moment |
 | `get_entry(seq)` | One entry in full |
-| `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys |
+| `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
 
 Without MCP, use the CLI on a host that has the trail, or a copy of it:
 
@@ -49,18 +49,25 @@ MCP client:
   "FLAGTRAIL_URL": "https://flagtrail.internal.example.com",
   "FLAGTRAIL_API_TOKEN": "…",
   "FLAGTRAIL_ORIGIN": "flagtrail.example.com/prod",
-  "FLAGTRAIL_TRUSTED_KEYS": "flagtrail+…"}}}}
+  "FLAGTRAIL_TRUSTED_KEYS": "flagtrail+…",
+  "FLAGTRAIL_WITNESS_FILE": "/home/me/.flagtrail/prod.witness"}}}}
 ```
 
 `FLAGTRAIL_ORIGIN` and `FLAGTRAIL_TRUSTED_KEYS` must come from the operator
 (the values `flagtrail init` printed), never from the server you are checking.
 Without them `verify_entry` refuses to vouch for anything. That is deliberate.
 
+Set `FLAGTRAIL_WITNESS_FILE` as well. Without it, a proof shows that an entry
+was signed by the pinned key, but whoever holds that key on the flagtrail host
+could have re-signed a rewritten history. With it, every proof must also fit a
+log that this witness has watched only ever grow. `verify_entry` reports
+`witnessed: true` or `false`; say which one applies when you present evidence.
+
 ## Workflows
 
 ### "Who changed flag X?" or "Why did X flip at 02:14?"
 
-1. Call `trail_status`. If `intact` is not true, go to the tampering section below.
+1. Call `trail_status`. If `intact` is false, go to the tampering section below. If it is `null`, wait a few seconds and call it again.
 2. Call `flag_history(X, environment)`. Each change shows up as up to three
    kinds of entry:
    - `flagsmith.flag` is what Flagsmith reported: actor, before and after.
@@ -90,7 +97,11 @@ Read the alert's `code`, then:
 | `FLAGSMITH_AUDIT_DELETED`, `_EDITED`, `_HISTORY_CHANGED` | Flagsmith's own audit log was changed after the fact | flagtrail kept the original record. Show it with `get_entry` |
 | `FLAGSMITH_AUDIT_MISSED` | An audit record arrived without a webhook | Usually a delivery problem. It is recorded now |
 | `STALE_WEBHOOK` | A signed webhook was dated outside the allowed window | Possibly a replay. It explains nothing |
+| `BULK_REWRITE` | Most of Flagsmith's flag tables were rewritten at once (strict mode) | Usually a restore, `VACUUM FULL`, migration or upgrade, so ask whether one ran. Snapshots still check what is served, so look for a `SILENT_CHANGE` next to it |
 | `TRAIL_TAMPERED`, `SEALING_BLOCKED` | flagtrail's own records fail verification | Go to the tampering section below |
+| `AUDIT_FAILED` | The verifier itself crashed on the trail's data | Treat it as possible tampering: something in the trail may be malformed on purpose |
+| `UNSEALED_AT_STARTUP` | Entries were left unsigned by an unclean shutdown | Usually a crash. They are signed now; check that `trail_status` is intact |
+| `ANCHOR_PUBLISH_FAILED` | A checkpoint could not be copied to an anchor | An operations problem, not tampering, but external protection is weaker until it is fixed |
 
 ### Tampering, or `intact: false`
 
@@ -101,8 +112,8 @@ Don't use or summarise trail content as fact. Report:
 - that someone should run `flagtrail verify` from a machine and anchor the
   flagtrail host doesn't control.
 
-Entries that still pass `verify_entry` were signed before the tampering, and
-those remain trustworthy.
+Entries that still pass `verify_entry` with `witnessed: true` remain
+trustworthy. Unwitnessed ones only prove what the signing key signed.
 
 ### Evidence for an auditor or postmortem
 
@@ -118,7 +129,7 @@ For each claim, give the entry `seq`, its `at` time, and the result of
 - **Times are UTC.** Convert them explicitly when talking to people in other
   time zones.
 - **"Verified"** means the entry is in the signed log, unchanged since it was
-  signed. It doesn't mean the change was authorised. Authorisation is a human
+  signed. "Witnessed" also rules out a history re-signed on the host. It doesn't mean the change was authorised. Authorisation is a human
   judgement about the actor.
 - **Read-only:** this skill never changes flags. To roll a flag back, the
   human makes the change in Flagsmith, and flagtrail records it like any

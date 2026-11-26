@@ -111,6 +111,11 @@ class Stack:
         return dict(self.fs("GET", f"environments/{key}/featurestates/?feature_name={flag}")["results"][0])
 
 
+def checkpoint_size() -> int:
+    with urllib.request.urlopen(f"{FLAGTRAIL}/api/checkpoint", timeout=10) as resp:
+        return int(resp.read().split(b"\n")[1])  # line 2 of a checkpoint is the tree size
+
+
 @pytest.fixture(scope="module")
 def stack() -> Stack:
     deadline = time.monotonic() + TIMEOUT
@@ -198,17 +203,32 @@ def test_database_edit_covered_by_forged_webhook_is_caught(stack: Stack) -> None
     assert "SILENT_CHANGE" not in stack.alerts(start)  # the forgery did explain the snapshot
 
 
+def test_remote_witness_follows_the_live_log(stack: Stack, tmp_path: Path) -> None:
+    key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
+    cmd = ["uv", "run", "flagtrail", "witness", "--url", FLAGTRAIL, "--state", str(tmp_path / "w"),
+           "--key", key, "--origin", "demo.flagtrail.local/flagsmith"]
+    first = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    assert first.returncode == 0 and "FIRST_SEEN" in first.stdout, first.stdout + first.stderr
+    size = stack.size()
+    fs = stack.v1_state("Development", "banner_text")
+    key_dev = stack.envs["Development"]["api_key"]
+    stack.fs("PATCH", f"environments/{key_dev}/featurestates/{fs['id']}/", {"enabled": not fs["enabled"]})
+    stack.wait_for("a newer checkpoint", lambda: checkpoint_size() > size)
+    again = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    assert again.returncode == 0 and "EXTENDED" in again.stdout, again.stdout + again.stderr
+
+
 def test_trail_verifies_and_proofs_check_offline(stack: Stack, tmp_path: Path) -> None:
     assert in_flagtrail("flagtrail", "verify", check=False).returncode == 0
     seq = next(e["seq"] for e in stack.since(0) if e["kind"] == "flagsmith.flag" and e["sealed"])
     proof = in_flagtrail("flagtrail", "prove", str(seq)).stdout
     (tmp_path / "proof.json").write_text(proof)
-    status = stack.ft("/api/status")
+    key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()  # pinned, not what the API says
     cli = ROOT / "js/dist/cli.js"
     if not cli.exists() or shutil.which("node") is None:
         pytest.skip("JS verifier not built")
-    out = subprocess.run(["node", str(cli), str(tmp_path / "proof.json"), "--key", status["verifier_keys"][0],
-                          "--origin", status["origin"]], capture_output=True, text=True)
+    out = subprocess.run(["node", str(cli), str(tmp_path / "proof.json"), "--key", key,
+                          "--origin", "demo.flagtrail.local/flagsmith"], capture_output=True, text=True)
     assert out.returncode == 0, out.stdout + out.stderr
 
 

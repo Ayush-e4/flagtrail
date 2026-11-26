@@ -13,6 +13,12 @@ build/
 .env
 .e2e/
 flagtrail-data/
+/secrets/
+/keys/
+/anchor/
+deploy/secrets/
+deploy/keys/
+deploy/anchor/
 flagtrail-evidence*.json
 *.checkpoint
 *.witness
