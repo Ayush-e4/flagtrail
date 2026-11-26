@@ -29,6 +29,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `get_entry(seq)` | One entry in full |
 | `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
 | `proven_flag_timeline(environment, flag, start, end?)` | Was a flag on or off over a period? Every change to it, checked locally against a signed attestation. Only trust `complete: true` |
+| `served_to(environment, flag, identity, start, end?, traits?)` | What one customer was served, and why, from a signed receipt checked locally. Reveals nothing about anyone else. Only trust `complete: true` |
 | `experiment_integrity(environment, experiment)` | Was a Flagsmith experiment run as planned? Pre-registration, a frozen plan and an unchanged split, checked locally against a signed proof. Only trust a result whose `clean` is true |
 
 Without MCP, use the CLI on a host that has the trail, or a copy of it:
@@ -42,6 +43,7 @@ Without MCP, use the CLI on a host that has the trail, or a copy of it:
 | `flagtrail show <seq>` | One entry in full |
 | `flagtrail verify` | Whole-trail audit; exit 1 means tampered |
 | `flagtrail prove <seq> -o proof.json` | Write a proof that anyone can check |
+| `flagtrail receipt <env> <flag> <identity> --at T [--trait k=v]` | Write a receipt: what one identity was served, provable to them alone |
 | `flagtrail check proof.json` | Check a proof offline |
 | `npx -p flagtrail flagtrail-verify proof.json --key … --origin …` | Check a proof without Python |
 
@@ -114,6 +116,21 @@ the timeline is the environment default: say so if overrides could matter.
 `alerts_in_period` counts alerts raised meanwhile; their contents stay hidden.
 `reason` mentioning "format v1" means the period starts before this trail
 supported attestations, so use `flag_history` instead.
+
+### "What did customer X get?" or "Was this user in the new pricing?"
+
+Call `served_to(environment, flag, identity, start, end)` with the identifier
+the app sends Flagsmith. Pass `traits` if you know them (plan, country, app
+version…): the trail doesn't hold traits, so unstated ones count as not set.
+Each point in `served` is `{enabled, value, reason}` from that time on. The
+`reason` says why: `IDENTITY_OVERRIDE` (set for this user by hand),
+`TARGETING_MATCH; segment=…`, `SPLIT; weight=…` (a percentage bucket) or
+`DEFAULT`. If `traits_unstated` isn't empty, say that the answer assumes
+those traits weren't set, and ask for them if it matters. With
+`complete: false`, report the `problems`: a snapshot that couldn't be
+evaluated gives no answer for that time, and nothing is guessed. To hand the
+customer proof, run `flagtrail receipt` on the trail's host; it names no one
+else.
 
 ### "Can we trust this experiment's result?"
 

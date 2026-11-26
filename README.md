@@ -151,10 +151,10 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail log` / `show` / `history <flag>` | Read the trail |
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
-
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
 | `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
 | `flagtrail experiment <env> <experiment>` | Prove a Flagsmith experiment ran as planned: pre-registered, plan and split unchanged |
+| `flagtrail receipt <env> <flag> <identity> --at …` | Prove what one identity was served, and why, revealing no one else |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
 | `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
@@ -261,7 +261,7 @@ events.
 
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with ten tools:
+`flagtrail mcp` is a read-only MCP server with eleven tools:
 
 - `trail_status`
 - `list_alerts`
@@ -273,8 +273,9 @@ events.
 - `verify_entry`
 - `proven_flag_timeline`
 - `experiment_integrity`
+- `served_to`
 
-`verify_entry`, `proven_flag_timeline` and `experiment_integrity` check proofs locally against the keys you pin, and against a
+`verify_entry`, `proven_flag_timeline`, `experiment_integrity` and `served_to` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches

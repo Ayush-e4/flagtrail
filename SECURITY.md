@@ -39,6 +39,8 @@ serves, in an append-only log that can't be changed without detection.
 | Receives **a proof or attestation** from you | read other flags, environments, actors or customers in it | only what you disclose is readable; everything else is salted SHA-256 digests (format v2) |
 | | hide or alter a change in an attestation they forward | fails: every entry is proven, consecutive and against one signed checkpoint; a withheld flag, or any hidden part of one of its fields, makes it incomplete |
 | | answer your question with a valid attestation about another flag, environment or period | refused when you verify with `--flag --env --from --to` (`expect` in the libraries); the MCP tool always does |
+| Receives **a receipt** for one customer | learn which other customers have overrides, or what they were served | only VRF outputs of who has an override, which nobody without the trail's key can compute or test: a count, never who |
+| Makes **a receipt** for a customer | hide the customer's override, or reuse another customer's proof | fails: the VRF proof settles whether this identity is in each snapshot's index, so a withheld override makes the receipt INCOMPLETE and a proof for someone else doesn't verify |
 | Runs **a Flagsmith experiment** and dislikes the result | rewrite the hypothesis or metrics, shift the split, or hand-place users, then present it as planned | `SILENT_CHANGE` for a database edit; any route makes `flagtrail experiment` report NOT CLEAN, with what changed and when |
 | Puts **attacker-controlled text** in flag names or audit messages | inject terminal escapes, fake log lines, Slack pings or links | escaped everywhere it is shown |
 
@@ -153,6 +155,30 @@ plan around them.
   result numbers Flagsmith computes from your event warehouse aren't proven,
   and nor is the event data behind them. An experiment flagtrail first saw
   already running is reported as not pre-registered, never as clean.
+- **A receipt's traits are stated, not proven.** flagtrail doesn't record
+  traits, so whoever makes a receipt states them, and the receipt proves what
+  Flagsmith serves an identity with those traits. The verdict lists the traits
+  the flag's segments read and which of them weren't stated. Settling a dispute
+  over the traits themselves needs another record of them.
+- **Receipts are made where the signing key is.** The identity index is keyed
+  by it (a key derived from it, used for nothing else), so `flagtrail receipt`
+  and `/api/receipts` run on the trail's host. Anyone can verify one. Snapshots
+  recorded under an earlier key have a different index key and can't be
+  proven for an identity after a key change.
+- **The identity index shows how many, not who.** A receipt reveals, per
+  snapshot, how many identities have an override on the flag, and when that
+  number changes.
+- **Receipts evaluate a portable subset.** Segment conditions that read other
+  flags or other parts of the context, and values both verifiers can't evaluate
+  identically (control or astral characters, non-ASCII digits, integers beyond
+  2^53, uncommon regex syntax), make that snapshot unevaluable and the receipt
+  incomplete. Nothing is guessed.
+- **Receipts follow Flagsmith's server-side evaluation.** Checked against
+  Flagsmith's own API on a live stack, and against its SDK's evaluation engine
+  by fuzzing. One known exception is in Flagsmith's SDK: in local evaluation,
+  an identity whose identifier looks like a number but isn't written as one
+  (`007`, `3.25`) doesn't get its identity override. A receipt shows the
+  override, which is what remote evaluation serves.
 - **Experiments are read from the Admin API**, which needs a token with
   environment-admin rights and `EXPERIMENTATION_ENABLED` on the Flagsmith side.
   Without both, snapshots simply hold no experiments.

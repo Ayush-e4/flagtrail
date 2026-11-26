@@ -106,11 +106,43 @@ def seed_flagsmith(token: str) -> None:
                        "type": "MULTIVARIATE", "initial_value": "blue", "multivariate_options": [
                            {"type": "unicode", "string_value": "green",
                             "default_percentage_allocation": 0}]})
+    seed_pricing(token, project["id"], envs["Development"])
     key = envs["Development"]["api_key"]
     find_or_create(token, f"environments/{key}/experiment-metrics/",
                    f"environments/{key}/experiment-metrics/", "purchase", {
                        "aggregation": "occurrence", "direction": "up",
                        "definition": {"version": 1, "event": "purchase"}})
+
+
+def seed_pricing(token: str, pid: int, env: dict[str, Any]) -> None:
+    """For receipts: new_pricing is on for enterprise customers and a 20% rollout,
+    and support switched it on by hand for one customer."""
+    feature = find_or_create(token, f"projects/{pid}/features/?page_size=100",
+                             f"projects/{pid}/features/", "new_pricing",
+                             {"default_enabled": False, "type": "STANDARD"})
+    rules = {"enterprise": {"operator": "EQUAL", "property": "plan", "value": "enterprise"},
+             "pricing_rollout": {"operator": "PERCENTAGE_SPLIT", "value": "20"}}
+    done = {fs["segment"] for fs in results(call(
+        "GET", f"features/feature-segments/?environment={env['id']}&feature={feature['id']}",
+        token=token))}
+    for name, condition in rules.items():
+        seg = find_or_create(token, f"projects/{pid}/segments/?page_size=100",
+                             f"projects/{pid}/segments/", name, {"project": pid, "rules": [
+                                 {"type": "ALL", "rules": [{"type": "ANY", "rules": [],
+                                                            "conditions": [condition]}],
+                                  "conditions": []}]})
+        if seg["id"] not in done:
+            call("POST", f"environments/{env['api_key']}/features/{feature['id']}/"
+                 "create-segment-override/", {"feature_segment": {"segment": seg["id"]},
+                                              "enabled": True}, token=token)
+    base = f"environments/{env['api_key']}/identities/"
+    found = [i for i in results(call("GET", f"{base}?q=customer-777", token=token))
+             if i["identifier"] == "customer-777"]
+    if not found:
+        say("creating identity 'customer-777', with new_pricing switched on by hand")
+        ident = call("POST", base, {"identifier": "customer-777"}, token=token)
+        call("POST", f"{base}{ident['id']}/featurestates/",
+             {"feature": feature["id"], "enabled": True}, token=token)
 
 
 def enable_v2(token: str, api_key: str) -> None:

@@ -216,7 +216,9 @@ counted rather than withheld), then walk the environment's snapshots:
   enables the rollout then). Any change after it, through the `completed`
   snapshot, is a deviation;
 * if the plan's `flag` differs from the attested flag, the proof is rejected;
-* if `window.to` is set but no snapshot shows `completed`, that is a problem.
+* if `window.to` is set but no snapshot shows `completed`, that is a problem;
+* if any snapshot doesn't show `state.settings.use_identity_overrides_in_local_eval`
+  as `true`, that is a problem: users placed by hand can't be counted.
 
 The run is **pre-registered** if its first snapshot shows status `created`,
 and **clean** if it is pre-registered, it started, and there are no problems
@@ -224,6 +226,80 @@ and no deviations. Values are compared as canonical JSON, and object keys are
 walked in UTF-16 order, so both verifiers produce the same messages.
 Verifiers take the question asked (`expect`: experiment id or name, and
 environment) and refuse a proof about another.
+
+### Receipt: `flagtrail-receipt-v1`
+
+What one identity was served for one flag, over a period, without revealing any
+other identity.
+
+```json
+{"format": "flagtrail-receipt-v1",
+ "identity": {"identifier": "customer-4821", "traits": {"plan": "pro"}, "key": "(optional)"},
+ "index_proofs": {"<index key, hex>": "<ECVRF proof, hex>"},
+ "attestation": {"...": "an attestation of the flag"}}
+```
+
+**What snapshots record for it.** Each snapshot made with a signing key holds
+`state.eval`:
+
+* `env_key`: the environment's client key, which Flagsmith hashes into an identity key;
+* `index_key`: an ECVRF-EDWARDS25519-SHA512-TAI public key ([RFC 9381](https://www.rfc-editor.org/rfc/rfc9381)).
+  Its secret is `SHA-512("flagtrail-identity-index-v1\0" || Ed25519 seed)[:32]`,
+  derived from the log's signing key;
+* `flags.<F>`: `{key, variants?, identities}`. `key` is Flagsmith's hashing seed for
+  the flag, and `variants` its multivariate values `{value, weight}` in
+  allocation order. `identities` is the sorted list of `hex(VRF(index secret,
+  JCS(["flagtrail-identity-v1", env id, identifier]))[:16])` for every identity
+  with an override on F;
+* `segments.<S>`: `{key, overrides: {<F>: {key, variants?}}}` for the segment's id
+  and each override's hashing seed.
+
+The index lists who has an override only as VRF outputs. Nobody without the
+key can compute or test them, and a VRF proof for one identity shows whether
+that identity is on the list. A change of `index_key` (a new signing key) is a
+baseline, not a change.
+
+**Building one.** The attestation is built as for an experiment
+(`identity_overrides` counted), and also opens in each snapshot:
+
+* `state.settings.use_identity_overrides_in_local_eval` and
+  `use_identity_composite_key_for_hashing`;
+* `state.eval.env_key`, `state.eval.index_key` and `state.eval.flags.<F>`;
+* for each segment overriding F: `state.segments.<S>` and `state.eval.segments.<S>.key`
+  and `.overrides.<F>`;
+* this identity's own override, `state.flags.<F>.identity_overrides.<identifier>`, if any.
+
+`index_proofs` maps each index key to the ECVRF proof for this identity under
+it. Traits (and `key`, the internal identity id, where Flagsmith doesn't use
+composite keys) are **stated** by whoever makes the receipt. The trail doesn't
+hold them.
+
+**Verifying one.** Check the attestation. Then, for each of the environment's
+snapshots:
+
+1. If `use_identity_overrides_in_local_eval` isn't `true`, that is a **problem**:
+   Flagsmith left identity overrides out of what was recorded.
+2. Verify the proof for `index_key`, giving β, or the snapshot can't be evaluated.
+   If `hex(β[:16])` is in the index, the snapshot must show this identity's
+   override (a missing one is a **problem**: "withholds this identity's
+   override"), and the outcome is that override (`reason: IDENTITY_OVERRIDE`).
+   If it isn't, an override shown for it is refused.
+3. Otherwise evaluate the flag as flagsmith-flag-engine 11 does, from an
+   evaluation context built from what is disclosed. The identity key is
+   `env_key + "_" + identifier` with composite keys, or else the stated `key`.
+   The context holds the flag (seed, value, variants) and each overriding
+   segment (id, rules, override priority, seed). A segment condition that reads
+   anything but traits, `$.identity.identifier`, `$.identity.key`,
+   `$.environment.name` or `$.environment.key` makes the snapshot unevaluable.
+   So does any value outside the portable subset (no control, astral or
+   non-ASCII digit characters, integers within 2^53, a restricted regex grammar).
+
+The verdict lists the outcome `{enabled, value, reason}` at each snapshot where
+it changed, `null` where a snapshot couldn't be evaluated (each with its
+problem), the traits the segments read (`traits_used`), and those of them not
+stated (`traits_unstated`, evaluated as not set). The receipt is **complete**
+if there are no problems. Verifiers take the question asked (`expect`:
+identity, flag, environment) and refuse a receipt about another.
 
 ### Consistency: `flagtrail-consistency-v1`
 
