@@ -1,0 +1,52 @@
+/**
+ * flagtrail: verify tamper-evident audit-log proofs for self-hosted Flagsmith.
+ *
+ * Works in Node.js (>= 18) and in browsers; no network access, no Node built-ins.
+ * The wire format is specified in docs/SPEC.md of the flagtrail repository.
+ */
+
+export { canonicalize, canonicalizeBytes, type JsonValue } from "./canonical.js";
+export {
+  EMPTY_ROOT,
+  HASH_SIZE,
+  leafHash,
+  nodeHash,
+  rootFromLeaves,
+  verifyConsistency,
+  verifyInclusion,
+} from "./merkle.js";
+export {
+  ALG_ED25519,
+  encodeVerifierKey,
+  keyId,
+  openNote,
+  parseVerifierKey,
+  toVerifierKeys,
+  verifyNote,
+  type NoteSignature,
+  type OpenedNote,
+  type VerifiedNote,
+  type VerifierInput,
+  type VerifierKey,
+} from "./note.js";
+export {
+  encodeCheckpoint,
+  parseCheckpoint,
+  verifyCheckpoint,
+  type Checkpoint,
+  type VerifiedCheckpoint,
+} from "./checkpoint.js";
+export {
+  CONSISTENCY_FORMAT,
+  INCLUSION_FORMAT,
+  verifyBundle,
+  verifyConsistencyBundle,
+  verifyInclusionBundle,
+  type ConsistencyBundle,
+  type ConsistencyResult,
+  type InclusionBundle,
+  type InclusionResult,
+  type VerifyOptions,
+} from "./bundles.js";
+export { decodeBase64, decodeHex, encodeBase64, encodeHex } from "./encoding.js";
+export { CanonicalizationError, FlagtrailError, NoteError, ProofError, type ErrorCode } from "./errors.js";
