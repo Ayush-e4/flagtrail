@@ -100,6 +100,17 @@ def seed_flagsmith(token: str) -> None:
             body["initial_value"] = value
         find_or_create(token, f"projects/{project['id']}/features/?page_size=100",
                        f"projects/{project['id']}/features/", name, body)
+    # for experiments: a multivariate flag to test, and a metric to judge it by
+    find_or_create(token, f"projects/{project['id']}/features/?page_size=100",
+                   f"projects/{project['id']}/features/", "checkout_button", {
+                       "type": "MULTIVARIATE", "initial_value": "blue", "multivariate_options": [
+                           {"type": "unicode", "string_value": "green",
+                            "default_percentage_allocation": 0}]})
+    key = envs["Development"]["api_key"]
+    find_or_create(token, f"environments/{key}/experiment-metrics/",
+                   f"environments/{key}/experiment-metrics/", "purchase", {
+                       "aggregation": "occurrence", "direction": "up",
+                       "definition": {"version": 1, "event": "purchase"}})
 
 
 def enable_v2(token: str, api_key: str) -> None:

@@ -11,6 +11,7 @@ from fastapi.params import Depends
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .. import attest, incident, queries
+from .. import experiment as exp
 from ..attacks import ATTACKS, run_attack
 from ..ledger import disclose, inclusion_bundle
 from ..ledger.proofs import ProofError
@@ -120,6 +121,21 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
             attest_lock.release()
         return JSONResponse(bundle, headers={
             "Content-Disposition": 'attachment; filename="flagtrail-attestation.json"'})
+
+    @app.get("/api/experiments/proof", dependencies=guarded)
+    def experiment_proof(environment: str = TEXT,
+                         experiment: str = Query(max_length=500)) -> JSONResponse:
+        _one_at_a_time(attest_lock, "attestation")
+        try:
+            bundle = exp.experiment_proof(rt.ledger, environment, experiment)
+        except ProofError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            attest_lock.release()
+        return JSONResponse(bundle, headers={
+            "Content-Disposition": 'attachment; filename="flagtrail-experiment.json"'})
 
     @app.get("/api/flags/{flag}/history", dependencies=guarded)
     def history(flag: str, environment: str | None = Query(None, max_length=500),

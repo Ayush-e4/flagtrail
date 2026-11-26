@@ -33,8 +33,9 @@ npx flagtrail-verify proof.json --key 'flagtrail.local+75e5a6ba+AQOhB7/...'
 Pass `--key` more than once to trust several keys, `--origin <origin>` to pin
 the log, `--json` for machine-readable output, and `-` to read the bundle
 from stdin. For an attestation, also pass what you asked for (`--flag`, `--env`,
-`--from`, `--to`) so a valid proof of something else is refused; an incomplete
-attestation exits 1. Exit code 0 means valid, 1 invalid, 2 a usage or I/O error.
+`--from`, `--to`), and for an experiment proof `--experiment` and `--env`, so a
+valid proof of something else is refused. An incomplete attestation, or an
+experiment run that isn't clean, exits 1. Exit code 0 means valid, 1 invalid, 2 a usage or I/O error.
 
 ### Witnessing a running flagtrail
 
@@ -109,6 +110,11 @@ an array, each either a key string or a parsed `VerifierKey`.
   asked for) so a valid bundle about something else is refused. Trust the
   timeline as whole only when `complete` is true. `trailTime(iso)` normalises a
   time to the trail's format
+- `verifyExperiment(bundle, keys, { origin?, expect? })` checks a `flagtrail
+  experiment` proof and returns `{ experiment, plan, preRegistered, started,
+  ended, servedAtStart, events, deviations, problems, clean, ... }`. Pass
+  `expect: { experiment, environment }`. Trust the result of a run only when
+  `clean` is true
 - `openView(committed, disclosures)` is the selective-disclosure check on its
   own; it returns `{ view, redacted }`
 
@@ -135,7 +141,7 @@ an array, each either a key string or a parsed `VerifierKey`.
 **Errors**: `FlagtrailError` is the base class of `ProofError`, `NoteError` and
 `CanonicalizationError`; each has a stable `code` such as `INCLUSION_FAILED`,
 `UNTRUSTED_CHECKPOINT`, `NON_CANONICAL_ENTRY`, `INDEX_MISMATCH`, `ORIGIN_MISMATCH`,
-`DISCLOSURE_REJECTED` or `ATTESTATION_REJECTED`.
+`DISCLOSURE_REJECTED`, `ATTESTATION_REJECTED` or `EXPERIMENT_REJECTED`.
 
 ## What a valid proof means
 

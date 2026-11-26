@@ -47,6 +47,7 @@ and it makes its own history impossible to rewrite quietly.
 | replays an old webhook | ignored as a duplicate, or `STALE_WEBHOOK` |
 | edits, deletes, reorders or rewrites flagtrail's own records | `TRAIL_TAMPERED` (`ENTRY_MODIFIED`, `HISTORY_REWRITTEN`, …), and signing stops until the problem is resolved |
 | restores an old backup of the trail, or swaps the signing key | `LOG_ROLLED_BACK`, or refuses to start |
+| edits an experiment's hypothesis or metrics after the start, or moves its split | `SILENT_CHANGE` at once, and `flagtrail experiment` reports the run **NOT CLEAN** |
 
 Every row above is exercised against a real Flagsmith in
 [`tests/e2e`](tests/e2e/test_stack.py). [SECURITY.md](SECURITY.md) has the
@@ -85,6 +86,10 @@ flagtrail runs beside Flagsmith and only ever reads from it:
 - **The Admin API.** Each environment's document is fetched every few
   seconds: the exact flags, values, segment overrides and settings it serves.
   Snapshots record what actually changed, as diffs.
+- **Experiments.** Where Flagsmith experimentation is switched on, each
+  environment's experiments (hypothesis, metrics with the direction each
+  should move, status) are read with the document and recorded in the same
+  snapshot as the flags they test.
 - **A read-only Postgres role** (optional, recommended). It cross-checks every
   webhook against `audit_auditlog` and catches edits to audit rows. Strict
   mode also fingerprints row versions of the flag tables. See
@@ -149,6 +154,7 @@ from a file instead, by adding `_FILE` to its name, for example
 
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
 | `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
+| `flagtrail experiment <env> <experiment>` | Prove a Flagsmith experiment ran as planned: pre-registered, plan and split unchanged |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
 | `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
@@ -205,9 +211,57 @@ a single entry. This is selective disclosure with salted hash commitments, not
 a zero-knowledge proof: what is shown is shown in the clear, and what is hidden
 can't be read or guessed.
 
+## Prove an experiment wasn't rigged
+
+A Flagsmith experiment records a hypothesis and the metrics its result will be
+judged on, each with the direction it should move. That is a pre-registration,
+but it sits in a table anyone with database access can edit once the results
+are in, along with the split and who is enrolled. flagtrail records every
+experiment in the same signed snapshot as the flag it tests, and proves its
+whole life, from the moment it was created until it completed:
+
+```sh
+flagtrail experiment "Demo Shop/Development" "Bigger button" -o experiment.json
+npx -p flagtrail flagtrail-verify experiment.json --key 'flagtrail+…' --origin … --experiment "Bigger button"
+#  ✓ signed record of experiment 1 "Bigger button" in "Demo Shop" / "Development" (id 1), testing flag "checkout_button"
+#    registered 2026-11-26 11:42:44 (created) · started 2026-11-26 11:42:44 · ended 2026-11-26 11:42:46 · 9 consecutive entries checked
+#    hypothesis: "A bigger green button raises purchases by 3%"
+#    metric: "purchase" (occurrence), expected to increase
+#    split at the start: "blue" 50% / "green" 50%, for 100.0% of identities
+#      #19 2026-11-26 11:42:44  registered (created)
+#      #22 2026-11-26 11:42:44  status: running
+#      #26 2026-11-26 11:42:46  status: completed
+#    users placed by hand (identity overrides on the flag): 0
+#  ✓ CLEAN: pre-registered, and neither the plan nor what users were served changed until it completed
+```
+
+The verdict is **CLEAN** only if all of these hold:
+
+- the trail saw the plan before the experiment started;
+- the plan never changed after the start, not even after the end;
+- what users were served didn't change while it ran: the flag, its split, every
+  segment override on it, and the rollout segment that picks who is enrolled;
+- nobody was placed into a variant by hand meanwhile. Identity overrides on
+  the flag are shown only as a count, never who.
+
+Someone who edits the hypothesis in SQL halfway through gets a `SILENT_CHANGE`
+alert at once, and the proof says why the run can't be trusted:
+
+```
+#    ✗ #36 2026-11-26 11:42:49  plan changed: hypothesis: "Green raises purchases by 3%" → "Green raises purchases by 30%"
+#  ✗ NOT CLEAN
+#      - snapshot 36: plan changed: hypothesis: …, after the experiment started
+```
+
+Underneath it is an attestation of the experiment's flag, so every entry in
+the period is proven and nothing can be dropped, while other flags, other
+experiments and your customers stay hidden. It proves how the experiment was
+set up and served, not the result numbers, which Flagsmith computes from your
+events.
+
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with nine tools:
+`flagtrail mcp` is a read-only MCP server with ten tools:
 
 - `trail_status`
 - `list_alerts`
@@ -218,8 +272,9 @@ can't be read or guessed.
 - `get_entry`
 - `verify_entry`
 - `proven_flag_timeline`
+- `experiment_integrity`
 
-`verify_entry` and `proven_flag_timeline` check proofs locally against the keys you pin, and against a
+`verify_entry`, `proven_flag_timeline` and `experiment_integrity` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches

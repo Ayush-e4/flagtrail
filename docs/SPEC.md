@@ -179,6 +179,52 @@ flag, environment by id, name or `Project/Name`, `from`, `to`) and refuse any
 bundle that answers something else. `from` and `to` are normalised to the
 trail's format first, so pass the same times you asked the operator for.
 
+### Experiment proof: `flagtrail-experiment-v1`
+
+Whether one Flagsmith experiment was run the way it was planned.
+
+```json
+{"format": "flagtrail-experiment-v1", "experiment_id": "7", "attestation": {"...": "an attestation of the experiment's flag"}}
+```
+
+Snapshots record the environment's experiments (where Flagsmith
+experimentation is on) under `state.experiments`, keyed by id:
+`{name, flag, hypothesis, status, created_at, started_at, ended_at, metrics}`,
+where `metrics` is keyed by metric id: `{name, aggregation, direction,
+expected_direction, definition, description}`. The first snapshot that can see
+experiments records them as a baseline, not as changes.
+
+The attestation runs from the first snapshot of the environment that shows
+the experiment to the first that shows it `completed`, or to the end of the
+signed log. It is built as in the previous section, plus:
+
+* every field of the flag, including `segment_overrides`;
+* `identity_overrides` opened one level only: the key and its commitment, so
+  the verifier learns how many there are and nothing about them;
+* `state.experiments.<id>` and `state.segments.experiment-<id>-rollout` in full.
+
+To verify it, check the attestation as above (with `identity_overrides`
+counted rather than withheld), then walk the environment's snapshots:
+
+* any hidden part of the experiment or its rollout segment is a **problem**;
+* the experiment missing from a snapshot after it first appeared, before it
+  completed, is a **deviation**;
+* the plan is `{flag, hypothesis, metrics}`. A change after the first
+  `running` snapshot is a deviation, even after completion;
+* what was served is `{flag state, rollout segment, count of identity
+  overrides}`. The first `running` snapshot sets the baseline (Flagsmith
+  enables the rollout then). Any change after it, through the `completed`
+  snapshot, is a deviation;
+* if the plan's `flag` differs from the attested flag, the proof is rejected;
+* if `window.to` is set but no snapshot shows `completed`, that is a problem.
+
+The run is **pre-registered** if its first snapshot shows status `created`,
+and **clean** if it is pre-registered, it started, and there are no problems
+and no deviations. Values are compared as canonical JSON, and object keys are
+walked in UTF-16 order, so both verifiers produce the same messages.
+Verifiers take the question asked (`expect`: experiment id or name, and
+environment) and refuse a proof about another.
+
 ### Consistency: `flagtrail-consistency-v1`
 
 ```json

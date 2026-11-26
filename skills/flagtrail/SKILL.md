@@ -29,6 +29,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `get_entry(seq)` | One entry in full |
 | `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
 | `proven_flag_timeline(environment, flag, start, end?)` | Was a flag on or off over a period? Every change to it, checked locally against a signed attestation. Only trust `complete: true` |
+| `experiment_integrity(environment, experiment)` | Was a Flagsmith experiment run as planned? Pre-registration, a frozen plan and an unchanged split, checked locally against a signed proof. Only trust a result whose `clean` is true |
 
 Without MCP, use the CLI on a host that has the trail, or a copy of it:
 
@@ -113,6 +114,18 @@ the timeline is the environment default: say so if overrides could matter.
 `alerts_in_period` counts alerts raised meanwhile; their contents stay hidden.
 `reason` mentioning "format v1" means the period starts before this trail
 supported attestations, so use `flag_history` instead.
+
+### "Can we trust this experiment's result?"
+
+Call `experiment_integrity(environment, experiment)` with the experiment's
+name or id. With `clean: true`, the plan (hypothesis and metrics, with the
+direction each should move) was recorded before the start, and neither it
+nor what users were served changed while it ran. Quote `plan` and
+`served_at_start`. With `clean: false`, list each item in `deviations` and
+`problems`, and say plainly that the result can't be relied on as run.
+`pre_registered: false` means flagtrail first saw the experiment already
+running, so there is no proof the plan came first. This covers how the
+experiment was set up and served, not the result numbers.
 
 ### An alert fired
 

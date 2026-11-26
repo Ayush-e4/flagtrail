@@ -39,6 +39,7 @@ serves, in an append-only log that can't be changed without detection.
 | Receives **a proof or attestation** from you | read other flags, environments, actors or customers in it | only what you disclose is readable; everything else is salted SHA-256 digests (format v2) |
 | | hide or alter a change in an attestation they forward | fails: every entry is proven, consecutive and against one signed checkpoint; a withheld flag, or any hidden part of one of its fields, makes it incomplete |
 | | answer your question with a valid attestation about another flag, environment or period | refused when you verify with `--flag --env --from --to` (`expect` in the libraries); the MCP tool always does |
+| Runs **a Flagsmith experiment** and dislikes the result | rewrite the hypothesis or metrics, shift the split, or hand-place users, then present it as planned | `SILENT_CHANGE` for a database edit; any route makes `flagtrail experiment` report NOT CLEAN, with what changed and when |
 | Puts **attacker-controlled text** in flag names or audit messages | inject terminal escapes, fake log lines, Slack pings or links | escaped everywhere it is shown |
 
 The signing key is the root of trust. Verification never trusts anything that
@@ -147,6 +148,14 @@ plan around them.
 - **Attestations cover what flagtrail observed.** A flag flipped and reverted
   within one poll interval doesn't appear in the timeline. Strict mode alerts on
   it, and the attestation counts that alert, but doesn't show it.
+- **Experiment proofs cover set-up and serving, not results.** They prove the
+  plan came first and that the plan and what users were served held still. The
+  result numbers Flagsmith computes from your event warehouse aren't proven,
+  and nor is the event data behind them. An experiment flagtrail first saw
+  already running is reported as not pre-registered, never as clean.
+- **Experiments are read from the Admin API**, which needs a token with
+  environment-admin rights and `EXPERIMENTATION_ENABLED` on the Flagsmith side.
+  Without both, snapshots simply hold no experiments.
 - **Entries written before format v2** can't be partly disclosed. After an
   upgrade, each environment gets one fresh snapshot in the new format, and
   attestations can start from it. Earlier periods can only be proven in full
