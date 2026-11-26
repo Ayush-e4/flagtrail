@@ -48,6 +48,7 @@ and it makes its own history impossible to rewrite quietly.
 | edits, deletes, reorders or rewrites flagtrail's own records | `TRAIL_TAMPERED` (`ENTRY_MODIFIED`, `HISTORY_REWRITTEN`, …), and signing stops until the problem is resolved |
 | restores an old backup of the trail, or swaps the signing key | `LOG_ROLLED_BACK`, or refuses to start |
 | edits an experiment's hypothesis or metrics after the start, or moves its split | `SILENT_CHANGE` at once, and `flagtrail experiment` reports the run **NOT CLEAN** |
+| leaves a customer's own override out of the receipt that says what they were served | the receipt is **incomplete**: a VRF proof shows the customer is in the snapshot's override index |
 
 Every row above is exercised against a real Flagsmith in
 [`tests/e2e`](tests/e2e/test_stack.py). [SECURITY.md](SECURITY.md) has the
@@ -258,6 +259,48 @@ the period is proven and nothing can be dropped, while other flags, other
 experiments and your customers stay hidden. It proves how the experiment was
 set up and served, not the result numbers, which Flagsmith computes from your
 events.
+
+## Prove what one customer was served
+
+A customer writes in: "I was charged the new price yesterday." Support needs
+to know what that one customer was served. The customer may need proof, and
+it mustn't say anything about anyone else:
+
+```sh
+flagtrail receipt "Demo Shop/Development" new_pricing customer-4821 --at 2026-11-26T13:10:04Z --trait plan=starter -o receipt.json
+npx -p flagtrail flagtrail-verify receipt.json --key 'flagtrail+…' --origin … --identity customer-4821 --flag new_pricing
+#  ✓ signed receipt for identity "customer-4821", flag "new_pricing" in "Demo Shop" / "Development" (id 1)
+#    from 2026-11-26T13:10:04.000000Z until 2026-11-26T13:10:04.000000Z, 11 consecutive entries checked
+#    traits (stated by whoever made the receipt): plan="starter"
+#    #0 2026-11-26 13:09:28  off, value null: the flag's default
+#  ✓ complete: every snapshot in the period was evaluated, and no override for this identity was left out
+```
+
+Other customers get the same kind of answer, with the reason:
+
+```
+#    #0 2026-11-26 13:09:28  on, value null: set for this identity by hand        (customer-777)
+#    #0 2026-11-26 13:09:28  on, value null: in segment pricing_rollout           (customer-1001)
+```
+
+The verifier works the answer out itself. It evaluates the flag the way
+Flagsmith does (segments, rule priorities, percentage splits, multivariate
+weights) from the signed snapshot, and checks its outcome against Flagsmith's
+own API on a live stack. Two things make a receipt trustworthy:
+
+- **An override can't be hidden.** Each snapshot keeps a private index of the
+  identities with an override on each flag, as [VRF](https://www.rfc-editor.org/rfc/rfc9381)
+  outputs only the trail's key can compute. The receipt carries a VRF proof
+  for this one identity, which settles whether it is in the index. A receipt
+  that leaves out the customer's own override is reported as incomplete.
+- **Nobody else is in it.** The index shows how many identities have an
+  override, never who. Other segments, flags and environments stay as salted
+  digests.
+
+flagtrail doesn't store traits, so whoever makes the receipt states them, and
+the verdict names any trait the flag's segments read that wasn't stated.
+`--from/--to` gives a timeline instead of a moment. The MCP tool `served_to`
+answers the same question for an agent and checks the receipt locally.
 
 ## For AI agents
 

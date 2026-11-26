@@ -115,7 +115,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from", dest="start", help="ISO 8601 UTC")
     s.add_argument("--to", dest="end", help="ISO 8601 UTC (default: up to the latest checkpoint)")
     s.add_argument("--trait", action="append", type=cli_receipt._trait, metavar="NAME=VALUE",
-                   help="a trait the identity had (repeatable; the trail doesn't hold traits)")
+                   help="a trait the identity had (repeatable; the trail doesn't hold traits). "
+                   "VALUE is read as JSON if it parses, so quote text that looks like a "
+                   "number: code='\"007\"'")
     s.add_argument("--identity-key", help="Flagsmith's internal identity id, where the "
                    "environment hashes identities by it")
     s.add_argument("-o", "--output")
