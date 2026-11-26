@@ -72,6 +72,8 @@ def normalize(body: bytes) -> tuple[str, dict[str, Any]]:
     if event == "AUDIT_LOG_CREATED":
         env = data.get("environment") or {}
         project = data.get("project") or {}
+        if not isinstance(env, dict) or not isinstance(project, dict):
+            raise WebhookError("malformed audit event")
         return "flagsmith.audit", {
             "audit_id": data.get("id"),
             "created": data.get("created_date"),
@@ -80,6 +82,8 @@ def normalize(body: bytes) -> tuple[str, dict[str, Any]]:
             "environment": env.get("name"),
             "environment_id": env.get("id"),
             "project": project.get("name"),
+            "project_id": project.get("id"),
+            "author_id": (data.get("author") or {}).get("id"),
             "object_type": data.get("related_object_type"),
             "object_id": data.get("related_object_id"),
             "system_event": bool(data.get("is_system_event")),

@@ -46,7 +46,11 @@ def normalize(doc: dict[str, Any]) -> dict[str, Any]:
         segments[seg["name"]] = {"rules": seg.get("rules") or []}
         for fs in seg.get("feature_states") or []:
             flag = flags.setdefault(fs["feature"]["name"], {})
-            flag.setdefault("segment_overrides", {})[seg["name"]] = _flag(fs)
+            override = _flag(fs)
+            fseg = fs.get("feature_segment")
+            if isinstance(fseg, dict) and fseg.get("priority") is not None:
+                override["priority"] = fseg["priority"]  # which override wins is behaviour too
+            flag.setdefault("segment_overrides", {})[seg["name"]] = override
 
     for ident in doc.get("identity_overrides") or []:
         who = ident.get("identifier") or str(ident.get("identity_uuid"))

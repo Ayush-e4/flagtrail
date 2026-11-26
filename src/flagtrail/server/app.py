@@ -54,6 +54,8 @@ def create_app(rt: Runtime, *, start_watcher: bool = True) -> FastAPI:
             entry = rt.recorder.ingest_webhook(body, request.headers.get(SIGNATURE_HEADER))
         except WebhookError as exc:
             raise HTTPException(401, str(exc)) from exc
+        if entry is None:  # 2xx so Flagsmith stops retrying, but nothing is recorded
+            return {"duplicate": True}
         return {"seq": entry.seq, "kind": entry.kind}
 
     @app.get("/healthz")

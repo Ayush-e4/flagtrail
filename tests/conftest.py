@@ -2,6 +2,7 @@ import copy
 import hashlib
 import hmac
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -47,13 +48,35 @@ def signed(body: dict) -> tuple[bytes, str]:
     return raw, hmac.new(SECRET.encode(), raw, hashlib.sha256).hexdigest()
 
 
+def now_iso(offset: float = 0.0) -> str:
+    when = datetime.now(timezone.utc) + timedelta(seconds=offset)
+    return when.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+class FakeAuditSource:
+    """Stands in for Flagsmith's audit table (read-only queries)."""
+
+    def __init__(self, rows=()):
+        self.rows = list(rows)
+
+    def rows_from(self, first):
+        return [r for r in self.rows if r.id >= first]
+
+    def rows_below(self, floor):
+        return [r for r in self.rows if r.id < floor]
+
+    def rows_since(self, when):
+        return [r for r in self.rows
+                if datetime.fromisoformat(r.created.replace("Z", "+00:00")) >= when]
+
+
 def flag_webhook(env_id: int, env_name: str, feature: str, enabled: bool) -> dict:
     state = lambda on: {"enabled": on, "environment": {"id": env_id, "name": env_name},  # noqa: E731
                         "feature": {"id": 1, "name": feature, "project": {"id": 1, "name": "Explore Project"}},
                         "feature_segment": None, "feature_state_value": None, "identity": None,
                         "identity_identifier": None, "multivariate_feature_state_values": []}
     return {"event_type": "FLAG_UPDATED", "data": {
-        "changed_by": "alice@example.com", "timestamp": "2026-11-26T02:14:00Z",
+        "changed_by": "alice@example.com", "timestamp": now_iso(),
         "new_state": state(enabled), "previous_state": state(not enabled)}}
 
 

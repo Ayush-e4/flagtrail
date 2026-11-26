@@ -62,6 +62,11 @@ def check(cfg: Config) -> list[Issue]:
     if not cfg.webhook_secret:
         add("NO_WEBHOOK_SECRET", "high", "FLAGTRAIL_WEBHOOK_SECRET is empty; every webhook "
             "will be rejected")
+    if not cfg.flagsmith_database_url:
+        add("NO_CORROBORATION", "medium", "FLAGTRAIL_FLAGSMITH_DATABASE_URL is not set, so webhooks "
+            "are trusted on their signature alone. Flagsmith keeps the webhook secret in its "
+            "database, so anyone with database access can forge one. Give flagtrail a read-only "
+            "role on audit_auditlog to corroborate every reported change.")
     if cfg.demo:
         add("DEMO_MODE", "low", "the attack gallery is enabled (FLAGTRAIL_DEMO=1)")
     if cfg.data_dir.exists() and cfg.data_dir.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):

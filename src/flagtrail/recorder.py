@@ -4,26 +4,30 @@ Three independent sources feed it, so a change has to evade all of them:
 
 1. signed webhooks (what Flagsmith *says* happened, with before/after state);
 2. snapshots of each environment document (what users are *actually served*);
-3. reconciliation of Flagsmith's audit table (what Flagsmith *still admits*).
+3. Flagsmith's audit table (what Flagsmith *still admits*), read-only.
 
-A snapshot change that no webhook explains is a **silent change**: a direct
-database edit, a disabled webhook, or a code path that skips the audit log.
+A snapshot change that no webhook explains is a **silent change**. A change a
+webhook explains but the audit table never shows is **uncorroborated**: the
+webhook may have been forged with the secret Flagsmith keeps in its database.
 """
 
 from __future__ import annotations
 
 import logging
-import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from .alerts import Alert, Alerter
+from .explain import Report, Suspect, expectation, explained_by
 from .flagsmith import snapshot as snap
 from .flagsmith import webhooks
 from .flagsmith.client import Environment, FlagsmithClient
+from .flagsmith.scope import scope
 from .ledger import Entry, Ledger
+from .replay import FRESH, UNDATED, ReplayGuard, body_digest, event_time
 
 log = logging.getLogger("flagtrail.recorder")
 
@@ -38,31 +42,25 @@ class EnvState:
     seq: int
 
 
-@dataclass
-class Suspect:
-    seq: int
-    env_id: int
-    project: str | None
-    deadline: float
-    changes: list[dict[str, Any]] = field(default_factory=list)
-
-
 class Recorder:
     def __init__(self, ledger: Ledger, client: FlagsmithClient | None, *,
                  webhook_secret: str = "", alerter: Alerter | None = None,
-                 grace_seconds: float = 20.0, explain_window: float = 30.0) -> None:
+                 grace_seconds: float = 20.0, explain_window: float = 30.0,
+                 replay: ReplayGuard | None = None, corroborator: Any = None) -> None:
         self.ledger = ledger
         self.client = client
         self.webhook_secret = webhook_secret
         self.alerter = alerter or Alerter()
         self.grace = grace_seconds            # how long a late webhook may still explain a change
         self.explain_window = explain_window  # how long a webhook stays valid as an explanation
+        self.replay = replay or ReplayGuard()
+        self.corroborator = corroborator
         self.lock = threading.RLock()
         self.states: dict[int, EnvState] = {}
         self.environments: dict[int, Environment] = {}
-        # env id -> [(webhook seq, monotonic time, feature or None)] not yet matched
-        self.explained: dict[int, list[tuple[int, float, str | None]]] = {}
+        self.explained: dict[int, list[Report]] = {}  # env id -> reports not yet matched
         self.suspects: list[Suspect] = []
+        self.claims: list[Suspect] = []
         self.audit_ids: dict[int, dict[str, Any]] = {}
         self.wake = threading.Event()
         self._load()
@@ -74,39 +72,73 @@ class Recorder:
                 self.states[e.data["environment_id"]] = EnvState(e.data["state_hash"], e.data["state"], e.seq)
             elif e.kind == "flagsmith.audit" and e.data.get("audit_id") is not None:
                 self.audit_ids[e.data["audit_id"]] = e.data
+            if isinstance(e.data, dict) and e.data.get("body_sha256"):
+                at = datetime.strptime(e.at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+                self.replay.remember(e.data["body_sha256"], at.timestamp())
 
     # -- webhooks ------------------------------------------------------------
 
-    def ingest_webhook(self, body: bytes, signature: str | None) -> Entry:
+    def ingest_webhook(self, body: bytes, signature: str | None) -> Entry | None:
+        """Record a signed webhook. Returns None for a duplicate (already recorded)."""
         webhooks.verify_signature(body, signature, self.webhook_secret)
         kind, data = webhooks.normalize(body)
+        digest = body_digest(body)
         with self.lock:
-            entry = self.ledger.append(kind, {**data, "source": "webhook"})
+            if self.replay.is_duplicate(digest):
+                log.warning("ignored a duplicate webhook %s", digest[:12])
+                return None
+            fresh = self.replay.freshness(event_time(kind, data))
+            entry = self.ledger.append(kind, {**data, "source": "webhook", "body_sha256": digest,
+                                              "freshness": fresh})
+            self.replay.remember(digest)
             if kind == "flagsmith.audit" and data.get("audit_id") is not None:
                 self.audit_ids[data["audit_id"]] = data
-            self._explain(data.get("environment_id"), data.get("project"), entry.seq,
-                          _scope(data))
+            if fresh == FRESH:
+                self._explain(data.get("environment_id"), data.get("project"), entry.seq,
+                              scope(data), expectation(kind, data))
+            elif fresh != UNDATED:
+                when = "past" if fresh == "stale" else "future"
+                self.raise_alert(Alert(
+                    "STALE_WEBHOOK", "warning", f"Webhook dated too far in the {when}",
+                    "A validly signed webhook arrived with a timestamp outside the allowed window. "
+                    "It was recorded but explains nothing: it may be a replay.", seq=entry.seq))
         self.wake.set()  # snapshot now, to capture what is actually served
         return entry
 
     def _explain(self, env_id: int | None, project: str | None, seq: int,
-                 feature: str | None) -> None:
-        """Record that Flagsmith reported a change. ``feature=None`` covers any change.
+                 feature: str | None, expect: dict[str, Any]) -> None:
+        """Queue a report for the next snapshot of the environments it names.
 
-        An event naming neither environment nor project (v2 ``NEW_VERSION_PUBLISHED``)
-        explains nothing: it must not let a change in another environment hide behind it.
+        Events without a scope, or naming neither environment nor project
+        (v2 ``NEW_VERSION_PUBLISHED``), explain nothing.
         """
-        if env_id is None and project is None:
+        if feature is None or (env_id is None and project is None):
             return
         targets = [env_id] if env_id is not None else [
-            e.id for e in self.environments.values() if project is None or e.project_name == project]
-        now = time.monotonic()
+            e.id for e in self.environments.values() if e.project_name == project]
+        report = Report(seq, time.monotonic(), time.time(), feature, expect)
         for t in targets:
-            late = [s for s in self.suspects if s.env_id == t and _covered(s.changes, {feature})]
-            if late:  # the webhook arrived after the snapshot: not silent after all
-                self.suspects = [s for s in self.suspects if s not in late]
-            else:
-                self.explained.setdefault(t, []).append((seq, now, feature))
+            self.explained.setdefault(t, []).append(report)
+
+    def _late(self, env_id: int, reports: list[Report]) -> None:
+        """Reports the latest snapshot didn't need may explain an earlier, still
+        unexplained change: the webhook arrived after the snapshot saw it.
+
+        Newest change first, and each report explains at most one change, so one
+        genuine webhook can't vouch for an older silent change as well.
+        """
+        left = list(reports)
+        for s in sorted((s for s in self.suspects if s.env_id == env_id), key=lambda s: -s.seq):
+            matches = [explained_by(left, c) for c in s.changes]
+            if left and all(matches):
+                used = {id(r) for m in matches for r in m}
+                left = [r for r in left if id(r) not in used]
+                self.suspects.remove(s)
+                self._claim(s.seq, env_id, s.changes, min(r.wall for m in matches for r in m))
+
+    def _claim(self, seq: int, env_id: int, changes: list[dict[str, Any]], since: float) -> None:
+        if self.corroborator is not None and changes:
+            self.claims.append(Suspect(seq, env_id, time.monotonic() + self.grace, changes, since))
 
     # -- snapshots -----------------------------------------------------------
 
@@ -137,40 +169,52 @@ class Recorder:
         h = snap.state_hash(state)
         with self.lock:
             last = self.states.get(env.id)
+            fresh = [r for r in self.explained.pop(env.id, [])
+                     if r.at >= time.monotonic() - self.explain_window]
             if last and last.hash == h:
+                self._late(env.id, fresh)
                 return None
             changes = snap.diff(last.state if last else None, state)
-            fresh = [x for x in self.explained.pop(env.id, [])
-                     if x[1] >= time.monotonic() - self.explain_window]
-            explained_by = [x[0] for x in fresh]
-            silent = [c for c in changes if not _covered([c], {x[2] for x in fresh})]
+            matched = {id(c): explained_by(fresh, c) for c in changes}
+            silent = [c for c in changes if not matched[id(c)]]
+            used = [r for r in fresh if any(r in m for m in matched.values())]
             entry = self.ledger.append(SNAPSHOT, {
                 "environment": env.name, "environment_id": env.id, "project": env.project_name,
-                "state_hash": h, "state": state, "changes": changes, "explained_by": explained_by,
-                "previous": last.seq if last else None,
+                "state_hash": h, "state": state, "changes": changes,
+                "explained_by": [r.seq for r in used], "previous": last.seq if last else None,
             })
             self.states[env.id] = EnvState(h, state, entry.seq)
             if last and silent:
-                self.suspects.append(Suspect(entry.seq, env.id, env.project_name,
-                                             time.monotonic() + self.grace, silent))
+                self.suspects.append(Suspect(entry.seq, env.id, time.monotonic() + self.grace, silent))
+            if last and used:
+                self._claim(entry.seq, env.id, [c for c in changes if c not in silent],
+                            min(r.wall for r in used))
+            self._late(env.id, [r for r in fresh if r not in used])
         return entry
 
     def flush_suspects(self, now: float | None = None) -> list[Entry]:
-        """Raise a silent-change alert for snapshots no webhook explained in time."""
+        """Alert on changes nobody explained, and on explanations nobody corroborated."""
         now = time.monotonic() if now is None else now
         with self.lock:
             due = [s for s in self.suspects if s.deadline <= now]
             self.suspects = [s for s in self.suspects if s.deadline > now]
-            out = []
-            for s in due:
-                env = self.environments.get(s.env_id)
-                where = f"{env.project_name} / {env.name}" if env else f"environment {s.env_id}"
-                lines = [snap.describe(c) for c in s.changes[:5]]
-                out.append(self.raise_alert(Alert(
-                    "SILENT_CHANGE", "critical", f"Silent change in {where}",
-                    "Flags changed but Flagsmith reported nothing: " + "; ".join(lines),
-                    seq=s.seq, context={"snapshot": s.seq, "changes": s.changes[:20]})))
-            return out
+            out = [self.alert_changes("SILENT_CHANGE", "Silent change", s,
+                               "Flags changed but Flagsmith reported nothing") for s in due]
+            claims = [c for c in self.claims if c.deadline <= now]
+            self.claims = [c for c in self.claims if c.deadline > now]
+        if claims:
+            from .reconciler import judge_claims
+
+            out.extend(judge_claims(self, claims, now))
+        return out
+
+    def alert_changes(self, code: str, title: str, s: Suspect, why: str) -> Entry:
+        env = self.environments.get(s.env_id)
+        where = f"{env.project_name} / {env.name}" if env else f"environment {s.env_id}"
+        lines = [snap.describe(c) for c in s.changes[:5]]
+        return self.raise_alert(Alert(code, "critical", f"{title} in {where}",
+                                      f"{why}: " + "; ".join(lines), seq=s.seq,
+                                      context={"snapshot": s.seq, "changes": s.changes[:20]}))
 
     def raise_alert(self, alert: Alert) -> Entry:
         entry = self.ledger.append(ALERT, {"code": alert.code, "severity": alert.severity,
@@ -180,37 +224,3 @@ class Recorder:
             alert.seq = entry.seq
         self.alerter.send(alert)
         return entry
-
-
-SEGMENTS = "@segments"
-# Feature names as they appear in Flagsmith audit messages, e.g.
-# "... for feature 'x' and identity 'y'", "New version published for feature: x",
-# "New Flag / Remote Config created: x".
-_FEATURE_RES = [re.compile(p) for p in (
-    r"feature '([^']+)'", r"for feature: (\S+)", r"Remote Config (?:created|updated|deleted): (\S+)")]
-
-
-def _scope(data: dict[str, Any]) -> str | None:
-    """Which part of the served state a reported event accounts for."""
-    if data.get("feature"):
-        return str(data["feature"])
-    if data.get("object_type") == "SEGMENT":
-        return SEGMENTS
-    for rx in _FEATURE_RES:
-        m = rx.search(str(data.get("log") or ""))
-        if m:
-            return m.group(1)
-    return None
-
-
-def _covered(changes: list[dict[str, Any]], features: set[str | None]) -> bool:
-    """True if every change is explained by a reported change to one of ``features``."""
-    if None in features:
-        return True
-    for c in changes:
-        parts = c["path"].split(".")
-        if SEGMENTS in features and (parts[0] == "segments" or "segment_overrides" in parts):
-            continue
-        if len(parts) < 2 or parts[0] != "flags" or parts[1] not in features:
-            return False
-    return True

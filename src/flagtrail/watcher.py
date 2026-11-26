@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from .alerts import Alert
-from .flagsmith.reconcile import PostgresAuditSource, compare
+from .flagsmith.reconcile import PostgresAuditSource
 from .ledger import Anchor, Finding, Report, Verifier, audit
+from .reconciler import Reconciler
 from .recorder import Recorder
 
 log = logging.getLogger("flagtrail.watcher")
@@ -37,19 +38,12 @@ class Watcher:
         self.schedule = schedule or Schedule()
         self.audit_source = audit_source
         self.report: Report | None = None
-        self.reported_discrepancies: set[tuple[str, int]] = set()
+        self.reconciler: Reconciler | None = None
         self.last_error: str | None = None
         self.sealing_blocked = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last: dict[str, float] = {}
-        self._load_reported()
-
-    def _load_reported(self) -> None:
-        for e in self.ledger.entries(kind="flagtrail.alert"):
-            ctx = e.data.get("context") or {}
-            if "audit_id" in ctx:
-                self.reported_discrepancies.add((e.data["code"], ctx["audit_id"]))
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="flagtrail-watcher", daemon=True)
@@ -151,20 +145,8 @@ class Watcher:
         return report
 
     def reconcile(self) -> None:
-        if self.audit_source is None or not self.recorder.audit_ids:
+        if self.audit_source is None:
             return
-        first = min(self.recorder.audit_ids)
-        rows = self.audit_source.rows_from(first)
-        for d in compare(dict(self.recorder.audit_ids), rows, first):
-            key = (d.code, d.audit_id)
-            if key in self.reported_discrepancies:
-                continue
-            self.reported_discrepancies.add(key)
-            if d.code == "FLAGSMITH_AUDIT_MISSED" and d.current:
-                rec = {**d.current, "audit_id": d.audit_id, "source": "reconcile"}
-                rec.pop("id", None)
-                self.ledger.append("flagsmith.audit", rec)
-                self.recorder.audit_ids[d.audit_id] = rec
-            severity = "warning" if d.code == "FLAGSMITH_AUDIT_MISSED" else "critical"
-            self.recorder.raise_alert(Alert(d.code, severity, d.message, context={
-                "audit_id": d.audit_id, "recorded": d.recorded, "current": d.current}))
+        if self.reconciler is None or self.reconciler.source is not self.audit_source:
+            self.reconciler = Reconciler(self.audit_source, self.recorder)
+        self.reconciler.run()

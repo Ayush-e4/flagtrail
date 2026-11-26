@@ -3,7 +3,7 @@
 import time
 
 import pytest
-from conftest import flag_webhook, signed
+from conftest import FakeAuditSource, flag_webhook, now_iso, signed
 
 from flagtrail.flagsmith.webhooks import WebhookError
 from flagtrail.recorder import ALERT, SNAPSHOT, Recorder
@@ -60,6 +60,7 @@ def test_late_webhook_cancels_suspect(runtime):
     on = fake.toggle("prod-key", "checkout_v2")
     rec.snapshot_all()  # the poll beats the webhook
     rec.ingest_webhook(*signed(flag_webhook(2, "Production", "checkout_v2", on)))
+    assert rec.snapshot_all() == []  # the webhook wakes a snapshot: nothing new, so it explains the last
     assert rec.flush_suspects(time.monotonic() + 120) == []
 
 
@@ -106,29 +107,23 @@ def test_watcher_refuses_to_seal_rewritten_history(runtime):
     assert runtime.watcher.seal() is None and runtime.watcher.sealing_blocked
 
 
-class FakeAuditSource:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def rows_from(self, first):
-        return [r for r in self.rows if r.id >= first]
-
-
 def test_reconcile_deleted_flagsmith_audit_row(runtime):
     import json
     from pathlib import Path
 
     from flagtrail.flagsmith.reconcile import AuditRow
-    body = (Path(__file__).parent / "fixtures" / "webhook_audit_log_created.json").read_bytes()
-    raw, sig = signed(json.loads(body))
-    entry = runtime.recorder.ingest_webhook(raw, sig)
+    body = json.loads((Path(__file__).parent / "fixtures" / "webhook_audit_log_created.json").read_text())
+    body["data"]["created_date"] = now_iso()
+    entry = runtime.recorder.ingest_webhook(*signed(body))
     audit_id = entry.data["audit_id"]
     runtime.watcher.audit_source = FakeAuditSource([])  # attacker deleted it from Postgres
+    runtime.watcher.reconcile()  # first contact: baseline
     runtime.watcher.reconcile()
     runtime.watcher.reconcile()  # alerts once, not every cycle
     codes = [a["code"] for a in alerts(runtime)]
     assert codes == ["FLAGSMITH_AUDIT_DELETED"]
-    runtime.watcher.audit_source = FakeAuditSource([AuditRow(audit_id + 1, "t", "late", "u", 1, 1, "F", 1)])
+    runtime.watcher.audit_source.rows.append(
+        AuditRow(audit_id + 1, now_iso(-120), "late", "u", 1, 1, "F", 1))
     runtime.watcher.reconcile()
     assert "FLAGSMITH_AUDIT_MISSED" in [a["code"] for a in alerts(runtime)]
 
@@ -147,7 +142,7 @@ def test_envless_version_event_does_not_hide_other_env_change(runtime):
 
 
 def test_segment_event_explains_only_segment_changes(runtime):
-    from flagtrail.recorder import _covered
+    from flagtrail.flagsmith.scope import covered as _covered
     seg = [{"path": "segments.beta_users.rules"}]
     flag = [{"path": "flags.checkout_v2.enabled"}]
     assert _covered(seg, {"@segments"}) and not _covered(flag, {"@segments"})
