@@ -38,6 +38,12 @@ def serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def mcp(args: argparse.Namespace) -> int:
+    from .mcp_server import main
+
+    return main()
+
+
 def init(args: argparse.Namespace) -> int:
     from .trail_init import init_trail
 

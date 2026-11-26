@@ -88,6 +88,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     s.set_defaults(fn=cmd.export)
 
+    s = sub.add_parser("mcp", help="MCP server (stdio) for AI agents: read-only questions and "
+                       "locally checked proofs about a running flagtrail (FLAGTRAIL_URL)")
+    s.set_defaults(fn=cmd.mcp)
+
     s = sub.add_parser("attack", help="run a demo attack on a copy of the trail")
     s.add_argument("name", nargs="?", help="attack id; omit to list them")
     s.set_defaults(fn=cmd.attack)
