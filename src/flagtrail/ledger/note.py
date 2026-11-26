@@ -17,108 +17,23 @@ from __future__ import annotations
 
 import base64
 import binascii
-import hashlib
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey,
-    Ed25519PublicKey,
+from .keys import (  # re-exported: note and key formats are one spec
+    ALG_ED25519,
+    MAX_SIGNATURES,
+    SIG_PREFIX,
+    Signer,
+    Verifier,
+    b64decode_strict,
+    key_id,
 )
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-ALG_ED25519 = 0x01
 _SIZE_RE = re.compile(r"0|[1-9][0-9]*")
-SIG_PREFIX = "— "  # em dash + space
 
-
-def _check_name(name: str) -> None:
-    if not name or any(c.isspace() for c in name) or "+" in name:
-        raise ValueError(f"invalid key name {name!r}")
-
-
-def key_id(name: str, public_key: bytes) -> bytes:
-    return hashlib.sha256(name.encode() + b"\n" + bytes([ALG_ED25519]) + public_key).digest()[:4]
-
-
-@dataclass(frozen=True)
-class Verifier:
-    name: str
-    key_id: bytes
-    public_key: Ed25519PublicKey = field(repr=False)
-
-    @classmethod
-    def parse(cls, text: str) -> Verifier:
-        try:
-            name, hex_id, b64 = text.strip().split("+", 2)
-            raw = base64.b64decode(b64, validate=True)
-            kid = bytes.fromhex(hex_id)
-        except (ValueError, binascii.Error) as exc:
-            raise ValueError("malformed verifier key") from exc
-        _check_name(name)
-        if len(raw) != 33 or raw[0] != ALG_ED25519 or len(kid) != 4:
-            raise ValueError("unsupported verifier key")
-        if key_id(name, raw[1:]) != kid:
-            raise ValueError("verifier key id does not match key")
-        return cls(name, kid, Ed25519PublicKey.from_public_bytes(raw[1:]))
-
-    def encode(self) -> str:
-        raw = self.public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
-        return f"{self.name}+{self.key_id.hex()}+{base64.b64encode(bytes([ALG_ED25519]) + raw).decode()}"
-
-    def verify(self, msg: bytes, sig: bytes) -> bool:
-        try:
-            self.public_key.verify(sig, msg)
-            return True
-        except InvalidSignature:
-            return False
-
-
-@dataclass(frozen=True)
-class Signer:
-    name: str
-    key_id: bytes
-    private_key: Ed25519PrivateKey = field(repr=False)
-
-    @classmethod
-    def generate(cls, name: str) -> Signer:
-        _check_name(name)
-        priv = Ed25519PrivateKey.generate()
-        pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        return cls(name, key_id(name, pub), priv)
-
-    @classmethod
-    def parse(cls, text: str) -> Signer:
-        parts = text.strip().split("+", 4)
-        if len(parts) != 5 or parts[:2] != ["PRIVATE", "KEY"]:
-            raise ValueError("malformed signer key")
-        name, hex_id, b64 = parts[2:]
-        _check_name(name)
-        try:
-            raw = base64.b64decode(b64, validate=True)
-        except binascii.Error as exc:
-            raise ValueError("malformed signer key") from exc
-        if len(raw) != 33 or raw[0] != ALG_ED25519:
-            raise ValueError("unsupported signer key")
-        priv = Ed25519PrivateKey.from_private_bytes(raw[1:])
-        pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-        if key_id(name, pub).hex() != hex_id:
-            raise ValueError("signer key id does not match key")
-        return cls(name, key_id(name, pub), priv)
-
-    def encode(self) -> str:
-        from cryptography.hazmat.primitives.serialization import NoEncryption, PrivateFormat
-
-        seed = self.private_key.private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
-        b64 = base64.b64encode(bytes([ALG_ED25519]) + seed).decode()
-        return f"PRIVATE+KEY+{self.name}+{self.key_id.hex()}+{b64}"
-
-    def verifier(self) -> Verifier:
-        return Verifier(self.name, self.key_id, self.private_key.public_key())
-
-    def sign(self, msg: bytes) -> bytes:
-        return self.private_key.sign(msg)
+__all__ = ["ALG_ED25519", "Checkpoint", "Signature", "Signer", "Verifier", "b64decode_strict",
+           "key_id", "open_note", "sign_note", "verify_note"]
 
 
 @dataclass(frozen=True)
@@ -147,12 +62,15 @@ def open_note(signed: str) -> tuple[str, list[Signature]]:
     if "\n\n" in text or text.startswith("\n"):
         raise ValueError("malformed signed note: blank line in text")
     sigs = []
-    for line in sig_block[:-1].split("\n"):
+    lines = sig_block[:-1].split("\n")
+    if len(lines) > MAX_SIGNATURES:
+        raise ValueError(f"signed note has more than {MAX_SIGNATURES} signatures")
+    for line in lines:
         if not line.startswith(SIG_PREFIX):
             raise ValueError("malformed signature line")
         name, _, blob = line[len(SIG_PREFIX):].partition(" ")
         try:
-            raw = base64.b64decode(blob, validate=True)
+            raw = b64decode_strict(blob)
         except binascii.Error as exc:
             raise ValueError("malformed signature") from exc
         if len(raw) < 5:
@@ -197,7 +115,7 @@ class Checkpoint:
                 or int(lines[1]) > 2**53 - 1 or "" in lines:
             raise ValueError("malformed checkpoint")
         try:
-            root = base64.b64decode(lines[2], validate=True)
+            root = b64decode_strict(lines[2])
         except binascii.Error as exc:
             raise ValueError("malformed checkpoint root") from exc
         if len(root) != 32:

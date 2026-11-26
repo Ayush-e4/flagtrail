@@ -98,3 +98,9 @@ test("consistency: edge cases mirror merkle.py", () => {
   assert.ok(!ft.verifyConsistency(0, 8, ft.EMPTY_ROOT, r8, [r8]), "empty tree, non-empty proof");
   assert.throws(() => ft.verifyConsistency(-1, 8, r4, r8, []), TypeError);
 });
+
+test("merkle: a consistency proof from size 0 needs the empty root", () => {
+  const junk = new Uint8Array(32).fill(7);
+  assert.equal(ft.verifyConsistency(0, 0, junk, junk, []), false);
+  assert.equal(ft.verifyConsistency(0, 0, ft.EMPTY_ROOT, ft.EMPTY_ROOT, []), true);
+});

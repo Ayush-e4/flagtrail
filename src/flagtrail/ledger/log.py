@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import secrets
 import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -53,21 +52,30 @@ class Entry:
 
 class Ledger:
     def __init__(self, store: SQLiteStore, *, origin: str | None = None,
-                 signer: Signer | None = None, anchors: Sequence[Anchor] = ()) -> None:
+                 signer: Signer | None = None, anchors: Sequence[Anchor] = (),
+                 verifiers: Sequence[Verifier] | None = None) -> None:
+        """``origin`` and ``verifiers`` are pinned by the caller, never read from the DB."""
         self.store = store
         self.signer = signer
         self.anchors = list(anchors)
+        self.verifiers = list(verifiers) if verifiers is not None else (
+            [signer.verifier()] if signer else [])
         self.anchor_errors: dict[str, str] = {}
         self._lock = threading.RLock()
 
         stored = store.get_meta("origin")
         if stored is None:
-            stored = origin or f"flagtrail.local/{secrets.token_hex(6)}"
-            store.set_meta("origin", stored)
+            if store.count():
+                raise TamperDetected("the trail has entries but its origin was removed")
+            if not origin:
+                raise ValueError("a new trail needs an origin (run `flagtrail init`)")
+            store.set_meta("origin", origin)
             store.set_meta("format", str(FORMAT_VERSION))
+            stored = origin
         elif origin is not None and origin != stored:
-            raise ValueError(f"ledger origin is {stored!r}, not {origin!r}")
-        self.origin = stored
+            raise TamperDetected(f"the trail now calls itself {stored!r}, but it is {origin!r}; "
+                                 "its identity was changed")
+        self.origin = origin or stored
         # Rebuild from the bodies, not from stored leaf hashes: what we sign
         # must be derived from the data itself.
         self.tree = MerkleTree(leaf_hash(r.body) for r in store.rows())
@@ -141,27 +149,40 @@ class Ledger:
             return note
 
     def _guard(self) -> Checkpoint | None:
-        assert self.signer is not None
-        verifier = self.signer.verifier()
-        notes = [self.store.latest_checkpoint()]
+        """Fail closed: the newest checkpoint in every source must be ours and must match.
+
+        A junk, untrusted or foreign checkpoint anywhere is treated as tampering,
+        so an attacker can't make the writer ignore its own history.
+        """
+        candidates: list[tuple[str, Any]] = [("database", self.store.latest_checkpoint())]
         for anchor in self.anchors:
-            latest = getattr(anchor, "latest", None)
-            notes.append(latest() if latest else None)
+            if not getattr(anchor, "readable", True):
+                continue
+            try:
+                rec = anchor.newest()
+            except Exception as exc:
+                raise TamperDetected(f"cannot read anchor {anchor.name}: {exc}") from exc
+            if rec is not None:
+                if rec.error or rec.text is None:
+                    raise TamperDetected(f"anchor {anchor.name}: {rec.name}: {rec.error}")
+                candidates.append((anchor.name, rec.text))
         newest: Checkpoint | None = None
-        for note in notes:
-            if not note:
+        for source, note in candidates:
+            if note is None:
                 continue
-            text, good = verify_note(note, verifier)
+            try:
+                text, good = verify_note(note, *self.verifiers)
+                cp = Checkpoint.parse_body(text)
+            except (ValueError, TypeError) as exc:
+                raise TamperDetected(f"{source} holds an unreadable checkpoint: {exc}") from exc
             if not good:
-                continue
-            cp = Checkpoint.parse_body(text)
+                raise TamperDetected(f"{source} holds a checkpoint no trusted key signed")
             if cp.origin != self.origin:
-                continue
+                raise TamperDetected(f"{source} holds a checkpoint for another log ({cp.origin!r})")
             if cp.size > self.size or self.tree.root(cp.size) != cp.root:
                 raise TamperDetected(
-                    f"history no longer matches signed checkpoint at size {cp.size}; "
-                    "refusing to sign. Run `flagtrail verify` to locate the change."
-                )
+                    f"history no longer matches the checkpoint at size {cp.size} in {source}; "
+                    "refusing to sign. Run `flagtrail verify` to locate the change.")
             if newest is None or cp.size > newest.size:
                 newest = cp
         return newest

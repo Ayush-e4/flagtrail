@@ -22,6 +22,14 @@ def check_url(url: str) -> str:
     return url
 
 
+def redact(url: str) -> str:
+    """scheme://host/path only: drop credentials and query strings (tokens) for display."""
+    parts = urllib.parse.urlsplit(url)
+    host = parts.hostname or ""
+    port = f":{parts.port}" if parts.port else ""
+    return f"{parts.scheme}://{host}{port}{parts.path}"
+
+
 def request(url: str, *, method: str = "GET", body: bytes | None = None,
             headers: dict[str, str] | None = None, timeout: float = 10.0) -> bytes:
     req = urllib.request.Request(check_url(url), data=body, method=method,  # noqa: S310

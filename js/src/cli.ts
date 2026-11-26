@@ -3,7 +3,7 @@
 /**
  * flagtrail-verify: check a flagtrail proof bundle offline.
  *
- *     flagtrail-verify <bundle.json> --key <verifier key> [--key ...] [--origin <origin>] [--json]
+ *     flagtrail-verify <bundle.json> --key <verifier key> [--key ...] --origin <origin> [--json]
  *
  * Exit codes: 0 valid, 1 invalid proof, 2 usage or I/O error.
  */
@@ -16,7 +16,7 @@ import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
 
 const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [--key <key> ...]
-                        [--origin <log origin>] [--json]
+                        --origin <log origin> [--json]
 
 Verifies a flagtrail inclusion or consistency proof bundle against one or
 more trusted verifier keys (name+keyid+base64key). Use "-" to read stdin.`;
@@ -24,7 +24,7 @@ more trusted verifier keys (name+keyid+base64key). Use "-" to read stdin.`;
 interface Args {
   file: string;
   keys: string[];
-  origin?: string;
+  origin: string;
   json: boolean;
 }
 
@@ -55,7 +55,9 @@ function parseArgs(argv: readonly string[]): Args | "help" {
   }
   if (files.length !== 1) throw new UsageError("expected exactly one bundle file");
   if (keys.length === 0) throw new UsageError("at least one --key is required");
-  return { file: files[0] as string, keys, json, ...(origin === undefined ? {} : { origin }) };
+  origin ??= process.env["FLAGTRAIL_ORIGIN"] || undefined;
+  if (!origin) throw new UsageError("--origin (or FLAGTRAIL_ORIGIN) is required: name the log you expect");
+  return { file: files[0] as string, keys, json, origin };
 }
 
 const signers = (keys: readonly VerifierKey[]): string =>
@@ -102,7 +104,7 @@ function main(argv: readonly string[]): number {
     return 2;
   }
   try {
-    const result = verifyBundle(text, args.keys, args.origin === undefined ? {} : { origin: args.origin });
+    const result = verifyBundle(text, args.keys, { origin: args.origin });
     if (args.json) {
       const summary = result.kind === "inclusion"
         ? { ok: true, kind: result.kind, origin: result.checkpoint.origin, index: result.index, tree_size: result.treeSize, entry: result.entry }

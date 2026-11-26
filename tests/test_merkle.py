@@ -119,3 +119,10 @@ def test_large_tree_is_fast():
     t = build(50_000)
     assert len(t.inclusion_proof(12_345)) <= 16
     assert verify_inclusion(t.leaf(12_345), 12_345, t.size, t.inclusion_proof(12_345), t.root())
+
+
+def test_consistency_from_empty_needs_empty_root():
+    from flagtrail.ledger.merkle import EMPTY_ROOT
+
+    assert not verify_consistency(0, 0, b"\x07" * 32, b"\x07" * 32, [])
+    assert verify_consistency(0, 0, EMPTY_ROOT, EMPTY_ROOT, [])

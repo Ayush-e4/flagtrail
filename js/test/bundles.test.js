@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { hasNonIntegerNumber } from "../dist/fields.js";
 import * as ft from "../dist/index.js";
 import { clone, flipBase64, hex, ledger, otherSigner, path, signCheckpoint, vectorSigner } from "./helpers.js";
 
@@ -185,4 +186,12 @@ test("ProofError carries a code and is a FlagtrailError", () => {
     assert.equal(err.name, "ProofError");
     assert.equal(err.code, "INDEX_MISMATCH");
   }
+});
+
+test("bundles: integer fields written as floats are rejected, like the Python verifier", () => {
+  const text = JSON.stringify(ledger.inclusion[3]).replace('"index":3', '"index":3.0');
+  assert.ok(text.includes('"index":3.0'));
+  assert.throws(() => ft.verifyBundle(text, ledger.verifier), /plain integers/);
+  assert.equal(hasNonIntegerNumber('{"a":true,"b":false,"c":"1.5e3","d":-12}'), false);
+  assert.equal(hasNonIntegerNumber('{"a":1e3}'), true);
 });

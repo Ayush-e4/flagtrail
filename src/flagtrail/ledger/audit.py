@@ -1,19 +1,25 @@
 """Full verification of a ledger: recompute everything, trust nothing stored.
 
-Each check maps to a concrete attack:
+Fail-closed by design: the audit never crashes and never skips. Anything it
+can't read or doesn't expect is reported as CRITICAL, because an attacker's
+best tool against a verifier is input that makes it give up quietly.
 
 =====================  ==================================================
 Finding code           Attack it catches
 =====================  ==================================================
-ENTRY_MODIFIED         a row's data was edited in the database
+ENTRY_MODIFIED         a row's data was edited, or replaced with junk
 ENTRY_DELETED          a row was deleted (gap in the sequence)
 ENTRY_REORDERED        rows were swapped or moved
-ENTRY_BACKDATED        a timestamp goes backwards
-HISTORY_REWRITTEN      the history was rebuilt with fresh, valid hashes
-                       (the attack a plain hash chain cannot catch)
+ENTRY_BACKDATED        a timestamp goes backwards (warning)
+ORIGIN_CHANGED         the log's identity was changed to dodge its checkpoints
+ORIGIN_MISMATCH        a trusted checkpoint names a different log
+HISTORY_REWRITTEN      history rebuilt with fresh, valid hashes
 LOG_ROLLED_BACK        an old backup was restored, or the tail truncated
-CHECKPOINT_FORGED      a checkpoint without a valid trusted signature
+CHECKPOINT_FORGED      a checkpoint without a valid trusted signature, or junk
 SPLIT_VIEW             two signed checkpoints disagree about the same size
+ANCHOR_UNREADABLE      a configured anchor is missing or can't be read
+UNSEALED_TOO_LONG      entries left unsigned for too long (sealing stalled)
+AUDIT_FAILED           the audit itself hit an unexpected error
 =====================  ==================================================
 """
 
@@ -22,14 +28,15 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from .anchors import Anchor
 from .merkle import MerkleTree, leaf_hash
-from .note import Checkpoint, Verifier, verify_note
+from .note import Verifier
 from .store import SQLiteStore
 
 CRITICAL, WARNING, INFO = "critical", "warning", "info"
+DEFAULT_MAX_UNSEALED = 300.0  # seconds
 
 
 @dataclass
@@ -74,35 +81,62 @@ class Report:
         return d
 
 
-def audit(store: SQLiteStore, verifiers: Sequence[Verifier],
-          anchors: Iterable[Anchor] = ()) -> Report:
-    origin = store.get_meta("origin")
-    findings: list[Finding] = []
-    tree = MerkleTree()
-    expected, prev_at = 0, ""
+def audit(store: SQLiteStore, verifiers: Sequence[Verifier], anchors: Iterable[Any] = (), *,
+          origin: str, now: datetime | None = None,
+          max_unsealed_seconds: float = DEFAULT_MAX_UNSEALED) -> Report:
+    """Verify ``store`` against ``origin`` and ``verifiers``, which the caller pins.
 
+    Neither comes from the database: the database is what is being checked.
+    """
+    from .audit_checkpoints import check_checkpoints
+
+    findings: list[Finding] = []
+    report = Report(origin, 0, "")
+    try:
+        stored_origin = store.get_meta("origin")
+        if stored_origin != origin:
+            findings.append(Finding("ORIGIN_CHANGED", CRITICAL,
+                                    f"the log calls itself {stored_origin!r}, expected {origin!r}"))
+        tree, times = _check_rows(store, findings)
+        report.size, report.root = tree.size, tree.root().hex()
+        check_checkpoints(store, list(verifiers), list(anchors), origin, tree, report, findings)
+        _check_tail(report, times, findings, now or datetime.now(timezone.utc), max_unsealed_seconds)
+    except Exception as exc:  # fail closed: a verifier that crashes must not look like "ok"
+        findings.append(Finding("AUDIT_FAILED", CRITICAL,
+                                f"verification could not complete: {type(exc).__name__}: {exc}"))
+    report.findings = findings
+    return report
+
+
+def _check_rows(store: SQLiteStore, findings: list[Finding]) -> tuple[MerkleTree, list[str]]:
+    tree = MerkleTree()
+    times: list[str] = []
+    expected, prev_at = 0, ""
     for row in store.rows():
         if row.seq != expected:
-            findings.append(Finding(
-                "ENTRY_DELETED", CRITICAL,
-                f"entries {expected}..{row.seq - 1} are missing", first=expected, last=row.seq - 1))
+            findings.append(Finding("ENTRY_DELETED", CRITICAL,
+                                    f"entries {expected}..{row.seq - 1} are missing",
+                                    first=expected, last=row.seq - 1))
             expected = row.seq
+        expected += 1
         lh = leaf_hash(row.body)
         tree.append_leaf_hash(lh)
         try:
             body = json.loads(row.body)
-        except ValueError:
-            findings.append(Finding("ENTRY_MODIFIED", CRITICAL, "entry body is not valid JSON",
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict):
+            findings.append(Finding("ENTRY_MODIFIED", CRITICAL,
+                                    "entry body was replaced with something that is not an entry",
                                     seq=row.seq))
-            expected += 1
+            times.append(prev_at)
             continue
         if lh != row.leaf_hash:
             findings.append(Finding("ENTRY_MODIFIED", CRITICAL,
                                     "entry data does not match its recorded hash", seq=row.seq))
-        if body.get("seq") != row.seq:
-            findings.append(Finding(
-                "ENTRY_REORDERED", CRITICAL,
-                f"row {row.seq} holds entry {body.get('seq')}", seq=row.seq))
+        if body.get("seq") != row.seq or type(body.get("seq")) is not int:
+            findings.append(Finding("ENTRY_REORDERED", CRITICAL,
+                                    f"row {row.seq} holds entry {body.get('seq')!r}", seq=row.seq))
         if body.get("at") != row.at or body.get("kind") != row.kind:
             findings.append(Finding("ENTRY_MODIFIED", CRITICAL,
                                     "entry metadata columns were edited", seq=row.seq))
@@ -112,83 +146,29 @@ def audit(store: SQLiteStore, verifiers: Sequence[Verifier],
                                     f"timestamp {at} is earlier than the entry before it",
                                     seq=row.seq))
         prev_at = max(prev_at, at)
-        expected += 1
+        times.append(at)
+    return tree, times
 
-    report = Report(origin, tree.size, tree.root().hex())
-    sources: list[tuple[str, list[str]]] = [("database", [n for _, n in store.checkpoints()])]
-    for anchor in anchors:
-        try:
-            sources.append((anchor.name, anchor.checkpoints()))
-        except Exception as exc:
-            findings.append(Finding("ANCHOR_UNREADABLE", WARNING, str(exc), source=anchor.name))
-    report.sources = [name for name, _ in sources]
 
-    trusted: dict[int, tuple[bytes, str]] = {}  # size -> (root, first source)
-    bad: list[tuple[Checkpoint, str]] = []
-    for source, notes in sources:
-        for note in notes:
-            report.checkpoints_checked += 1
-            try:
-                text, good = verify_note(note, *verifiers)
-                cp = Checkpoint.parse_body(text)
-            except ValueError as exc:
-                findings.append(Finding("CHECKPOINT_FORGED", CRITICAL,
-                                        f"unreadable checkpoint: {exc}", source=source))
-                continue
-            if cp.origin != origin:
-                continue
-            if not good:
-                findings.append(Finding(
-                    "CHECKPOINT_FORGED", CRITICAL,
-                    f"checkpoint for size {cp.size} has no valid trusted signature",
-                    source=source))
-                continue
-            seen = trusted.get(cp.size)
-            if seen and seen[0] != cp.root:
-                findings.append(Finding(
-                    "SPLIT_VIEW", CRITICAL,
-                    f"{seen[1]} and {source} hold different signed roots for size {cp.size}",
-                    source=source))
-                continue
-            trusted.setdefault(cp.size, (cp.root, source))
-            if cp.size > tree.size:
-                findings.append(Finding(
-                    "LOG_ROLLED_BACK", CRITICAL,
-                    f"{source} holds a signed checkpoint for {cp.size} entries, "
-                    f"but the log only has {tree.size}", first=tree.size, last=cp.size - 1,
-                    source=source))
-            elif tree.root(cp.size) != cp.root:
-                bad.append((cp, source))
-
-    good_sizes = sorted(s for s, (root, _) in trusted.items()
-                        if s <= tree.size and tree.root(s) == root)
-    for cp, source in sorted(bad, key=lambda b: b[0].size)[:1]:
-        # Every matching checkpoint below it proves its prefix intact, so the
-        # change sits between the last good checkpoint and this one.
-        first = max((s for s in good_sizes if s < cp.size), default=0)
+def _check_tail(report: Report, times: list[str], findings: list[Finding], now: datetime,
+                max_unsealed: float) -> None:
+    if report.sealed_size >= report.size or any(f.code == "HISTORY_REWRITTEN" for f in findings):
+        return
+    first = report.sealed_size
+    oldest = _parse_time(times[first]) if first < len(times) else None
+    count = report.size - first
+    if oldest is not None and now - oldest > timedelta(seconds=max_unsealed):
         findings.append(Finding(
-            "HISTORY_REWRITTEN", CRITICAL,
-            f"entries {first}..{cp.size - 1} no longer match the history signed at "
-            f"size {cp.size}", first=first, last=cp.size - 1, source=source))
-    _narrow_rewrites(findings)
-
-    report.sealed_size = good_sizes[-1] if good_sizes else 0
-    if not trusted:
-        findings.append(Finding("NO_CHECKPOINTS", WARNING,
-                                "no trusted checkpoints found; nothing proves this history"))
-    elif report.sealed_size < tree.size and not any(f.code == "HISTORY_REWRITTEN" for f in findings):
-        findings.append(Finding("UNSEALED_TAIL", INFO,
-                                f"{tree.size - report.sealed_size} newest entries are not yet sealed",
-                                first=report.sealed_size, last=tree.size - 1))
-    report.findings = findings
-    return report
+            "UNSEALED_TOO_LONG", CRITICAL,
+            f"{count} entries have gone unsigned since {times[first]}; sealing has stalled, "
+            "and unsigned entries can be edited without a trace", first=first, last=report.size - 1))
+    else:
+        findings.append(Finding("UNSEALED_TAIL", INFO, f"{count} newest entries are not yet sealed",
+                                first=first, last=report.size - 1))
 
 
-def _narrow_rewrites(findings: list[Finding]) -> None:
-    """If a row-level finding sits inside a rewritten range, point at it."""
-    pinned = {f.seq for f in findings if f.seq is not None and f.severity == CRITICAL}
-    for f in findings:
-        if f.code == "HISTORY_REWRITTEN" and f.first is not None and f.last is not None:
-            inside = sorted(s for s in pinned if f.first <= s <= f.last)
-            if inside:
-                f.message += f"; first changed entry: {inside[0]}"
+def _parse_time(value: str) -> datetime | None:
+    try:
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None

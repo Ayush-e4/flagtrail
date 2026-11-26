@@ -157,6 +157,8 @@ def verify_consistency(
     """RFC 9162 section 2.1.4.2."""
     if not 0 <= old_size <= new_size:
         return False
+    if old_size == 0 and old_root != EMPTY_ROOT:
+        return False
     if old_size == new_size:
         return not proof and old_root == new_root
     if old_size == 0:

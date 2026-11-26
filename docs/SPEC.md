@@ -114,3 +114,26 @@ so the two can never disagree on an input:
 * Ed25519 signatures that fail strict RFC 8032 verification (no ZIP-215 leniency).
 
 Any malformed input yields the verifier's proof error type, never an unrelated exception.
+
+## 8. Trust model: what the verifier pins
+
+The database being audited is never a source of trust. A verifier MUST be
+given, out of band:
+
+* the **origin** of the log it expects (`FLAGTRAIL_ORIGIN` / `--origin`); a log
+  that renames itself is reported as `ORIGIN_CHANGED`, and a trusted signature
+  over another origin as `ORIGIN_MISMATCH`;
+* the **verifier keys** it trusts (`FLAGTRAIL_TRUSTED_KEYS` / `--key`); the key
+  on the audited host is never trusted just because it is there.
+
+Anchors are read file by file and fail closed: a missing anchor, an unexpected
+file, a symlink, an oversized file or a name that doesn't match its checkpoint
+is critical. Anchor file names are `<size:012d>-<root hex prefix 16>.checkpoint`
+and are written once (`O_EXCL`), never overwritten.
+
+A **witness file** (`flagtrail verify --witness FILE`) is the auditor's memory of
+the last checkpoint it accepted. Kept off the audited host, it catches a
+rollback even if the host owner rewrote the database and every local anchor
+consistently. The writer applies the same rule to itself: before every
+signature it checks that its tree extends the newest checkpoint in the database
+and in every readable anchor, and refuses to sign otherwise.

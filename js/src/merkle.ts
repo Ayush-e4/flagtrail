@@ -131,6 +131,7 @@ export function verifyConsistency(
   if (!Array.isArray(proof)) throw new TypeError("proof must be an array");
   if (oldRoot.length !== HASH_SIZE || newRoot.length !== HASH_SIZE || !isHashList(proof)) return false;
   if (oldSize > newSize) return false;
+  if (oldSize === 0 && !equalBytes(oldRoot, EMPTY_ROOT)) return false;
   if (oldSize === newSize) return proof.length === 0 && equalBytes(oldRoot, newRoot);
   if (oldSize === 0) return proof.length === 0;
   if (proof.length === 0) return false;

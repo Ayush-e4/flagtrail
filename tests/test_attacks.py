@@ -38,7 +38,7 @@ def env(tmp_path):
 
 def run_audit(env):
     ledger, signer, anchor, _ = env
-    return audit(ledger.store, [signer.verifier()], [anchor])
+    return audit(ledger.store, [signer.verifier()], [anchor], origin=ledger.origin)
 
 
 def codes(report):
@@ -109,7 +109,7 @@ def test_restore_old_backup(env):
     for suffix in ("", "-wal", "-shm"):
         (tmp / f"trail.db{suffix}").unlink(missing_ok=True)
     shutil.copy(tmp / "backup.db", tmp / "trail.db")
-    report = audit(SQLiteStore(tmp / "trail.db"), [signer.verifier()], [anchor])
+    report = audit(SQLiteStore(tmp / "trail.db"), [signer.verifier()], [anchor], origin="test.local/trail")
     assert "LOG_ROLLED_BACK" in codes(report)
 
 

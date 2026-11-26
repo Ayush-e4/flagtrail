@@ -95,6 +95,11 @@ def truncate_tail(db: SQLiteStore, origin: str) -> str:
     return f"Restored an 'old backup': dropped the newest {cut} entries and their checkpoints"
 
 
+def swap_origin(db: SQLiteStore, origin: str) -> str:
+    db.execute("UPDATE meta SET value = ? WHERE key = 'origin'", (origin + "-restarted",))
+    return "Renamed the log, so its old signed checkpoints no longer seem to apply"
+
+
 ATTACKS: dict[str, tuple[str, Attack]] = {
     "edit": ("Edit a record", edit_row),
     "delete": ("Delete a record", delete_row),
@@ -103,6 +108,7 @@ ATTACKS: dict[str, tuple[str, Attack]] = {
     "rewrite": ("Rewrite history and recompute every hash", rewrite_history),
     "forge": ("Forge a checkpoint", forge_checkpoint),
     "rollback": ("Restore an old backup", truncate_tail),
+    "origin": ("Rename the log to dodge its checkpoints", swap_origin),
 }
 
 
@@ -117,7 +123,7 @@ def run_attack(ledger: Ledger, name: str, verifiers: list[Verifier],
         db = SQLiteStore(copy_path)
         try:
             what = attack(db, ledger.origin)
-            report: Report = audit(db, verifiers, anchors)
+            report: Report = audit(db, verifiers, anchors, origin=ledger.origin)
         finally:
             db.close()
     return {"attack": name, "title": title, "action": what, "detected": not report.ok,

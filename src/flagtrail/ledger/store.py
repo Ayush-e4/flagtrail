@@ -8,6 +8,7 @@ guarantee comes from recomputing hashes and checking signed checkpoints
 
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from collections.abc import Iterator
@@ -38,11 +39,16 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 
 
 def _blob(value: object) -> bytes:
-    # An attacker editing rows by hand may turn BLOBs into TEXT; read either.
-    if isinstance(value, str):
-        return value.encode()
-    assert isinstance(value, (bytes, bytearray, memoryview))
-    return bytes(value)
+    """Read a BLOB column however an attacker may have rewritten it: never raise.
+
+    Garbage still comes back as bytes, so the auditor sees a hash mismatch
+    instead of crashing.
+    """
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value)
+    if value is None:
+        return b""
+    return str(value).encode("utf-8", "surrogatepass")
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,8 @@ class SQLiteStore:
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
         self._lock = threading.RLock()
+        if self.path != ":memory:" and not os.path.exists(self.path):
+            os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
         self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         if self.path != ":memory:":
             self._db.execute("PRAGMA journal_mode=WAL")

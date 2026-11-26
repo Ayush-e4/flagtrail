@@ -1,0 +1,74 @@
+"""Security posture: how much a deployment's guarantees can actually be trusted.
+
+flagtrail can only be as strong as where its key and anchors live. These
+checks run at startup, are logged, and are shown in /api/status, so a weak
+setup is never silently mistaken for a strong one.
+"""
+
+from __future__ import annotations
+
+import stat
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from .config import Config
+
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+@dataclass(frozen=True)
+class Issue:
+    code: str
+    severity: str  # high | medium | low
+    message: str
+
+
+def _inside(child: Path, parent: Path) -> bool:
+    try:
+        child.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def check(cfg: Config) -> list[Issue]:
+    out: list[Issue] = []
+
+    def add(code: str, severity: str, message: str) -> None:
+        out.append(Issue(code, severity, message))
+
+    if not cfg.trusted_keys:
+        add("TRUST_NOT_PINNED", "high", "FLAGTRAIL_TRUSTED_KEYS is not set, so flagtrail trusts "
+            "whatever key it was started with. Pin the verifier key printed by `flagtrail init`.")
+    if cfg.signing_key:
+        add("KEY_IN_ENVIRONMENT", "medium", "the signing key is passed in an environment variable, "
+            "visible to anyone who can read this process's environment; prefer "
+            "FLAGTRAIL_KEY_FILE on a secret mount")
+    elif cfg.key_file and _inside(cfg.key_file, cfg.data_dir):
+        add("KEY_NEXT_TO_DATA", "high", "the signing key sits next to the trail; whoever can "
+            "rewrite the trail can also re-sign it. Move it to a secret mount or KMS.")
+    external = [d for d in cfg.anchor_dirs if not _inside(Path(d), cfg.data_dir)]
+    if not (external or cfg.git_anchor_push or cfg.webhook_anchor):
+        add("NO_EXTERNAL_ANCHOR", "high", "every anchor lives on the same disk as the trail, so "
+            "a host owner can rewrite them together. Add an anchor they can't modify: an "
+            "object-locked bucket mount, a pushed git remote, or a webhook witness.")
+    if cfg.git_anchor and not cfg.git_anchor_push:
+        add("GIT_ANCHOR_LOCAL", "medium", "the git anchor is never pushed, so it adds no "
+            "protection beyond the local disk")
+    if not cfg.api_token and cfg.host not in LOOPBACK:
+        add("API_UNAUTHENTICATED", "high", f"the API is open on {cfg.host} without "
+            "FLAGTRAIL_API_TOKEN; anyone who can reach it can read your flag history")
+    if not cfg.webhook_secret:
+        add("NO_WEBHOOK_SECRET", "high", "FLAGTRAIL_WEBHOOK_SECRET is empty; every webhook "
+            "will be rejected")
+    if cfg.demo:
+        add("DEMO_MODE", "low", "the attack gallery is enabled (FLAGTRAIL_DEMO=1)")
+    if cfg.data_dir.exists() and cfg.data_dir.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+        add("DATA_DIR_SHARED", "medium", f"{cfg.data_dir} is accessible to other users; "
+            "run chmod 700 on it")
+    return out
+
+
+def as_dicts(issues: list[Issue]) -> list[dict[str, Any]]:
+    return [asdict(i) for i in issues]

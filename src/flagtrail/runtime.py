@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
+from typing import IO, Any
 
+from . import posture
 from .alerts import Alerter
-from .config import Config, load_or_create_signer
+from .config import Config
 from .flagsmith.client import FlagsmithClient
 from .flagsmith.reconcile import PostgresAuditSource
+from .keyfile import load_signer
 from .ledger import Anchor, DirectoryAnchor, GitAnchor, Ledger, Verifier, WebhookAnchor
 from .recorder import Recorder
 from .watcher import Schedule, Watcher
@@ -16,13 +21,43 @@ from .watcher import Schedule, Watcher
 log = logging.getLogger("flagtrail")
 
 
-def build_anchors(cfg: Config) -> list[Anchor]:
-    anchors: list[Anchor] = [DirectoryAnchor(d) for d in cfg.anchor_dirs]
+def build_anchors(cfg: Config, *, create: bool = True) -> list[Anchor]:
+    anchors: list[Anchor] = [DirectoryAnchor(d, create=create) for d in cfg.anchor_dirs]
     if cfg.git_anchor:
-        anchors.append(GitAnchor(cfg.git_anchor, push=cfg.git_anchor_push))
+        anchors.append(GitAnchor(cfg.git_anchor, push=cfg.git_anchor_push) if create
+                       else DirectoryAnchor(cfg.git_anchor, f"git:{cfg.git_anchor}", create=False))
     if cfg.webhook_anchor:
         anchors.append(WebhookAnchor(cfg.webhook_anchor))
     return anchors
+
+
+def pinned_verifiers(cfg: Config, own: Verifier | None) -> list[Verifier]:
+    """Trusted keys come from configuration only. The key on disk is never trusted
+    just because it is there: if it isn't pinned, it may have been swapped."""
+    if not cfg.trusted_keys:
+        if own is None:
+            raise ValueError("no trusted key: set FLAGTRAIL_TRUSTED_KEYS or pass --key")
+        return [own]
+    keys = [Verifier.parse(k) for k in cfg.trusted_keys]
+    if own is not None and own.encode() not in {k.encode() for k in keys}:
+        raise PermissionError("the signing key is not one of FLAGTRAIL_TRUSTED_KEYS; it may have "
+                              "been replaced. Refusing to start.")
+    return keys
+
+
+def lock_data_dir(cfg: Config) -> IO[Any]:
+    """One writer per trail: a second process would fork the log."""
+    fh = open(cfg.data_dir / ".lock", "a+")  # noqa: SIM115 - held for the process lifetime
+    try:
+        import fcntl
+
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        fh.close()
+        raise RuntimeError(f"another flagtrail process is already using {cfg.data_dir}") from None
+    except ImportError:  # pragma: no cover - non-POSIX
+        pass
+    return fh
 
 
 @dataclass
@@ -33,35 +68,44 @@ class Runtime:
     watcher: Watcher
     verifiers: list[Verifier]
     anchors: list[Anchor]
+    posture: list[posture.Issue] = field(default_factory=list)
+    _lock: Any = None
 
     @classmethod
     def build(cls, cfg: Config) -> Runtime:
-        cfg.data_dir.mkdir(parents=True, exist_ok=True)
-        signer, created = load_or_create_signer(cfg)
-        if created:
-            log.warning("generated a new signing key at %s; back it up and store it "
-                        "outside this host", cfg.key_file)
-        verifiers = [signer.verifier(), *(Verifier.parse(k) for k in cfg.trusted_keys)]
+        if not cfg.origin:
+            raise ValueError("FLAGTRAIL_ORIGIN is required (`flagtrail init` printed it)")
+        os.umask(0o077)  # trail.db, WAL files and anchors readable by this user only
+        if not cfg.db_path.exists():
+            raise FileNotFoundError(f"no trail at {cfg.db_path}; run `flagtrail init` first")
+        lock = lock_data_dir(cfg)
+        signer = load_signer(cfg.signing_key, cfg.key_file)
+        verifiers = pinned_verifiers(cfg, signer.verifier())
         anchors = build_anchors(cfg)
-        ledger = Ledger.open(cfg.db_path, origin=cfg.origin, signer=signer, anchors=anchors)
+        ledger = Ledger.open(cfg.db_path, origin=cfg.origin, signer=signer, anchors=anchors,
+                             verifiers=verifiers)
         client = None
         if cfg.flagsmith_url and cfg.flagsmith_token:
             client = FlagsmithClient(cfg.flagsmith_url, cfg.flagsmith_token)
-        elif cfg.flagsmith_url:
-            log.warning("FLAGTRAIL_FLAGSMITH_TOKEN is not set; snapshots are disabled")
-        if not cfg.webhook_secret:
-            log.warning("FLAGTRAIL_WEBHOOK_SECRET is not set; all webhooks will be rejected")
         alerter = Alerter(cfg.slack_webhook, cfg.alert_webhook, cfg.public_url)
         recorder = Recorder(ledger, client, webhook_secret=cfg.webhook_secret, alerter=alerter)
         source = PostgresAuditSource(cfg.flagsmith_database_url) if cfg.flagsmith_database_url else None
         schedule = Schedule(poll=cfg.poll_seconds, verify=cfg.verify_seconds)
         watcher = Watcher(recorder, verifiers, anchors, schedule, source)
+        issues = posture.check(cfg)
+        for issue in issues:
+            log.warning("security posture [%s] %s: %s", issue.severity, issue.code, issue.message)
         log.info("flagtrail log %s, verifier key %s", ledger.origin, signer.verifier().encode())
-        return cls(cfg, ledger, recorder, watcher, verifiers, anchors)
+        return cls(cfg, ledger, recorder, watcher, verifiers, anchors, issues, lock)
 
     def start(self) -> None:
+        self.watcher.startup()
         self.watcher.start()
 
     def stop(self) -> None:
         self.watcher.stop()
+        with contextlib.suppress(Exception):
+            self.watcher.seal()  # a clean shutdown leaves nothing unsigned
         self.ledger.close()
+        if self._lock is not None:
+            self._lock.close()

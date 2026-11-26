@@ -14,7 +14,7 @@ from typing import Any
 from .canonical import canonicalize
 from .log import Ledger
 from .merkle import HASH_SIZE, leaf_hash, verify_consistency, verify_inclusion
-from .note import Checkpoint, Verifier, open_note
+from .note import Checkpoint, Verifier, b64decode_strict, open_note, verify_note
 
 INCLUSION_FORMAT = "flagtrail-inclusion-v1"
 CONSISTENCY_FORMAT = "flagtrail-consistency-v1"
@@ -31,7 +31,7 @@ def _b64(items: list[bytes]) -> list[str]:
 def _unb64(items: Any) -> list[bytes]:
     if not isinstance(items, list):
         raise ProofError("proof must be a list")
-    out = [base64.b64decode(h, validate=True) for h in items]
+    out = [b64decode_strict(h) for h in items]
     if any(len(h) != HASH_SIZE for h in out):
         raise ProofError("proof hashes must be 32 bytes")
     return out
@@ -46,9 +46,15 @@ def _int(value: Any, name: str) -> int:
 
 def _covering_checkpoint(ledger: Ledger, size: int) -> tuple[str, Checkpoint]:
     for cp_size, note in reversed(ledger.store.checkpoints()):
-        if cp_size >= size:
-            text, _ = open_note(note)
-            return note, Checkpoint.parse_body(text)
+        if not isinstance(cp_size, int) or cp_size < size or not isinstance(note, str):
+            continue
+        try:
+            text, good = verify_note(note, *ledger.verifiers)
+            cp = Checkpoint.parse_body(text)
+        except ValueError:
+            continue
+        if good and cp.origin == ledger.origin and cp.size >= size:
+            return note, cp
     raise ProofError(f"no checkpoint covers entry {size - 1} yet; seal the log first")
 
 
@@ -74,7 +80,7 @@ def verify_inclusion_bundle(bundle: dict[str, Any], *verifiers: Verifier) -> dic
         return _verify_inclusion(bundle, verifiers)
     except ProofError:
         raise
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         raise ProofError(f"malformed proof: {exc}") from exc
 
 
@@ -124,7 +130,7 @@ def verify_consistency_bundle(bundle: dict[str, Any], *verifiers: Verifier) -> t
         return _verify_consistency(bundle, verifiers)
     except ProofError:
         raise
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
         raise ProofError(f"malformed proof: {exc}") from exc
 
 

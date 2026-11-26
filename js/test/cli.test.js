@@ -19,7 +19,13 @@ function write(name, value) {
   return file;
 }
 
-const run = (args, input) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8", input });
+const ORIGIN = "vectors.flagtrail.dev/v1";
+const run = (args, input, origin = ORIGIN) =>
+  spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    input,
+    env: { ...process.env, FLAGTRAIL_ORIGIN: origin },
+  });
 
 test("cli: valid inclusion and consistency bundles exit 0", () => {
   const inc = run([write("inc.json", ledger.inclusion[3]), "--key", ledger.verifier]);
@@ -73,4 +79,12 @@ test("library build is browser-safe: only the CLI touches Node built-ins", () =>
       assert.ok(spec.startsWith("./") || spec.startsWith("@noble/"), `${f} imports ${spec}`);
     }
   }
+});
+
+test("cli: refuses to run without an expected origin", () => {
+  const res = run([write("o.json", ledger.inclusion[0]), "--key", ledger.verifier], undefined, "");
+  assert.equal(res.status, 2);
+  assert.match(res.stderr, /--origin/);
+  const wrong = run([write("o2.json", ledger.inclusion[0]), "--key", ledger.verifier], undefined, "other/log");
+  assert.equal(wrong.status, 1);
 });

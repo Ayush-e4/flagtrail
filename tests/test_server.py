@@ -90,6 +90,11 @@ def test_cli_verify_prove_check(runtime, capsys, monkeypatch):
     d = str(runtime.config.data_dir)
     key = runtime.verifiers[0].encode()
     monkeypatch.setenv("FLAGTRAIL_ANCHOR_DIRS", str(runtime.config.data_dir.parent / "anchor"))
+    assert cli(["--data-dir", d, "verify", "--key", key]) == 2  # origin is required
+    monkeypatch.setenv("FLAGTRAIL_ORIGIN", runtime.ledger.origin)
+    assert cli(["--data-dir", d, "verify"]) == 2  # a pinned key is required
+    monkeypatch.setenv("FLAGTRAIL_TRUSTED_KEYS", key)
+    capsys.readouterr()
     assert cli(["--data-dir", d, "verify", "--key", key,
                 "--anchor", str(runtime.config.data_dir.parent / "anchor")]) == 0
     assert "VERIFIED" in capsys.readouterr().out

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 
 from . import __version__
 from . import cli_commands as cmd
+from .ledger import TamperDetected
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,6 +25,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--port", type=int)
     s.set_defaults(fn=cmd.serve)
 
+    s = sub.add_parser("init", help="create a new trail and its signing key")
+    s.add_argument("--origin", required=True,
+                   help="unique name for this log, e.g. flagtrail.example.com/prod")
+    s.set_defaults(fn=cmd.init)
+
     s = sub.add_parser("keygen", help="create a signing key pair")
     s.add_argument("--name", default="flagtrail")
     s.set_defaults(fn=cmd.keygen)
@@ -33,7 +40,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("verify", help="audit the trail offline; exit 1 if tampered")
     s.add_argument("--key", action="append", default=[], help="trusted verifier key (repeatable)")
-    s.add_argument("--anchor", action="append", default=[], help="anchor directory (repeatable)")
+    s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
+    s.add_argument("--anchor", action="append", default=[],
+                   help="anchor directory (repeatable; default: every configured anchor)")
+    s.add_argument("--witness", help="file remembering the last accepted checkpoint; "
+                   "keep it on the auditor's side to catch rollbacks")
     s.add_argument("--json", action="store_true", help="print the report as JSON")
     s.set_defaults(fn=cmd.verify)
 
@@ -63,13 +74,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")
-    s.add_argument("--key", action="append", required=True)
+    s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
+    s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     s.set_defaults(fn=cmd.check)
 
     s = sub.add_parser("export", help="write an evidence pack for auditors")
     s.add_argument("--from", dest="start")
     s.add_argument("--to", dest="end")
     s.add_argument("-o", "--output", default="flagtrail-evidence.json")
+    s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     s.set_defaults(fn=cmd.export)
 
     s = sub.add_parser("attack", help="run a demo attack on a copy of the trail")
@@ -79,13 +92,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    os.umask(0o077)  # anything flagtrail writes is private to this user
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = build_parser().parse_args(argv)
     try:
         return int(args.fn(args) or 0)
     except KeyboardInterrupt:
         return 130
-    except (ValueError, RuntimeError, PermissionError, FileNotFoundError) as exc:
+    except TamperDetected as exc:
+        print(f"flagtrail: TAMPERING DETECTED: {exc}", file=sys.stderr)
+        return 1
+    except (ValueError, RuntimeError, OSError) as exc:
         print(f"flagtrail: error: {exc}", file=sys.stderr)
         return 2
 

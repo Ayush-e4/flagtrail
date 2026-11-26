@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import os
-import stat
 from dataclasses import dataclass, field
 from pathlib import Path
-
-from .ledger import Signer
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -29,25 +26,25 @@ class Config:
     data_dir: Path = Path("./flagtrail-data")
     origin: str | None = None
     key_name: str = "flagtrail"
-    signing_key: str | None = None          # PRIVATE+KEY+... (prefer a secret manager)
+    signing_key: str | None = field(default=None, repr=False)  # prefer FLAGTRAIL_KEY_FILE
     key_file: Path | None = None
     flagsmith_url: str | None = None
-    flagsmith_token: str | None = None
-    flagsmith_database_url: str | None = None  # read-only role, enables reconciliation
-    webhook_secret: str = ""
+    flagsmith_token: str | None = field(default=None, repr=False)
+    flagsmith_database_url: str | None = field(default=None, repr=False)  # read-only role
+    webhook_secret: str = field(default="", repr=False)
     public_url: str | None = None           # how Flagsmith reaches us, for `connect`
-    api_token: str | None = None            # protects the dashboard and API
+    api_token: str | None = field(default=None, repr=False)            # protects the dashboard and API
     anchor_dirs: list[str] = field(default_factory=list)
     git_anchor: str | None = None
     git_anchor_push: bool = False
-    webhook_anchor: str | None = None
-    slack_webhook: str | None = None
-    alert_webhook: str | None = None
+    webhook_anchor: str | None = field(default=None, repr=False)
+    slack_webhook: str | None = field(default=None, repr=False)
+    alert_webhook: str | None = field(default=None, repr=False)
     trusted_keys: list[str] = field(default_factory=list)
     poll_seconds: float = 5.0
     verify_seconds: float = 10.0
     demo: bool = False
-    host: str = "0.0.0.0"  # noqa: S104 - container default; bind narrower outside Docker
+    host: str = "127.0.0.1"  # the Docker image sets 0.0.0.0 explicitly
     port: int = 8080
 
     @classmethod
@@ -65,7 +62,7 @@ class Config:
             webhook_secret=_env("WEBHOOK_SECRET", "") or "",
             public_url=_env("PUBLIC_URL"),
             api_token=_env("API_TOKEN"),
-            anchor_dirs=_split(_env("ANCHOR_DIRS", str(data_dir / "anchor"))),
+            anchor_dirs=_split(_env("ANCHOR_DIRS")) or [str(data_dir / "anchor")],
             git_anchor=_env("GIT_ANCHOR"),
             git_anchor_push=_env("GIT_ANCHOR_PUSH") == "1",
             webhook_anchor=_env("WEBHOOK_ANCHOR"),
@@ -75,28 +72,14 @@ class Config:
             poll_seconds=_float("POLL_SECONDS", 5.0),
             verify_seconds=_float("VERIFY_SECONDS", 10.0),
             demo=_env("DEMO") == "1",
-            host=_env("HOST", "0.0.0.0") or "0.0.0.0",  # noqa: S104
+            host=_env("HOST", "127.0.0.1") or "127.0.0.1",
             port=int(_env("PORT", "8080") or 8080),
         )
 
     @property
+    def anchors_from_env(self) -> bool:
+        return bool(_env("ANCHOR_DIRS"))
+
+    @property
     def db_path(self) -> Path:
         return self.data_dir / "trail.db"
-
-
-def load_or_create_signer(cfg: Config) -> tuple[Signer, bool]:
-    """Return (signer, created). The key never touches the ledger database."""
-    if cfg.signing_key:
-        return Signer.parse(cfg.signing_key), False
-    assert cfg.key_file is not None
-    if cfg.key_file.exists():
-        mode = cfg.key_file.stat().st_mode
-        if mode & (stat.S_IRWXG | stat.S_IRWXO):
-            raise PermissionError(f"{cfg.key_file} is readable by others; chmod 600 it")
-        return Signer.parse(cfg.key_file.read_text()), False
-    cfg.key_file.parent.mkdir(parents=True, exist_ok=True)
-    signer = Signer.generate(cfg.key_name)
-    fd = os.open(cfg.key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(signer.encode() + "\n")
-    return signer, True

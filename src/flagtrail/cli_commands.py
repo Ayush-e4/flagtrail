@@ -4,58 +4,22 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
-from typing import Any
 
 from . import queries
 from .cli_output import print_entry, print_report
-from .config import Config, load_or_create_signer
+from .cli_support import _anchors, _config, _dump, _ledger, _origin, _trust
+from .config import Config
 from .ledger import (
-    DirectoryAnchor,
-    Ledger,
     ProofError,
     Signer,
     SQLiteStore,
-    Verifier,
+    WitnessFile,
     audit,
     inclusion_bundle,
     verify_consistency_bundle,
     verify_inclusion_bundle,
 )
-
-
-def _config(args: argparse.Namespace) -> Config:
-    cfg = Config.from_env()
-    if getattr(args, "data_dir", None):
-        cfg.data_dir = Path(args.data_dir)
-        cfg.key_file = cfg.data_dir / "signing.key"
-        cfg.anchor_dirs = [str(cfg.data_dir / "anchor")]
-    return cfg
-
-
-def _ledger(cfg: Config) -> Ledger:
-    if not cfg.db_path.exists():
-        raise FileNotFoundError(f"no trail at {cfg.db_path}")
-    return Ledger(SQLiteStore(cfg.db_path))
-
-
-def _verifiers(cfg: Config, keys: list[str]) -> list[Verifier]:
-    keys = keys or cfg.trusted_keys
-    if keys:
-        return [Verifier.parse(k) for k in keys]
-    if cfg.signing_key or (cfg.key_file and cfg.key_file.exists()):
-        return [load_or_create_signer(cfg)[0].verifier()]
-    raise ValueError("no trusted key: pass --key or set FLAGTRAIL_TRUSTED_KEYS")
-
-
-def _dump(obj: Any, output: str | None) -> None:
-    text = json.dumps(obj, indent=2, ensure_ascii=False)
-    if output:
-        Path(output).write_text(text + "\n")
-        print(f"wrote {output}", file=sys.stderr)
-    else:
-        print(text)
 
 
 def serve(args: argparse.Namespace) -> int:
@@ -69,6 +33,21 @@ def serve(args: argparse.Namespace) -> int:
     cfg.port = args.port or cfg.port
     uvicorn.run(create_app(Runtime.build(cfg)), host=cfg.host, port=cfg.port,
                 log_level="info", access_log=False)
+    return 0
+
+
+def init(args: argparse.Namespace) -> int:
+    from .trail_init import init_trail
+
+    cfg = _config(args)
+    trail = init_trail(cfg, args.origin)
+    print(f"created {cfg.db_path}" + (f" and signing key {trail.key_file}" if trail.key_file else ""))
+    print("\nAdd to the recorder's environment, and give the key to every auditor:")
+    print(f"  FLAGTRAIL_ORIGIN={trail.origin}")
+    print(f"  FLAGTRAIL_TRUSTED_KEYS={trail.verifier.encode()}")
+    if trail.key_file:
+        print("\nMove the signing key off this disk (a secret mount or KMS) and point "
+              "FLAGTRAIL_KEY_FILE at it: whoever can read it can re-sign history.")
     return 0
 
 
@@ -104,8 +83,16 @@ def verify(args: argparse.Namespace) -> int:
     cfg = _config(args)
     if not cfg.db_path.exists():
         raise FileNotFoundError(f"no trail at {cfg.db_path}")
-    anchors = [DirectoryAnchor(d) for d in (args.anchor or cfg.anchor_dirs) if Path(d).exists()]
-    report = audit(SQLiteStore(cfg.db_path), _verifiers(cfg, args.key), anchors)
+    store = SQLiteStore(cfg.db_path)
+    anchors = _anchors(cfg, args.anchor)
+    witness = WitnessFile(args.witness) if args.witness else None
+    if witness:
+        anchors.append(witness)
+    report = audit(store, _trust(cfg, args.key), anchors, origin=_origin(cfg, args))
+    if witness and report.ok and report.sealed_size:
+        note = dict(store.checkpoints()).get(report.sealed_size)
+        if note:
+            witness.publish(note)  # the next run must extend what we accepted now
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
@@ -149,8 +136,12 @@ def prove(args: argparse.Namespace) -> int:
 
 def check(args: argparse.Namespace) -> int:
     bundle = json.loads(Path(args.file).read_text())
-    keys = [Verifier.parse(k) for k in args.key]
+    keys = _trust(Config.from_env(), args.key)
+    origin = _origin(Config.from_env(), args)
     try:
+        if not isinstance(bundle, dict) or bundle.get("origin") != origin:
+            raise ProofError(f"the proof is for log {bundle.get('origin')!r}, expected {origin!r}"
+                             if isinstance(bundle, dict) else "not a proof bundle")
         if bundle.get("format") == "flagtrail-consistency-v1":
             old, new = verify_consistency_bundle(bundle, *keys)
             print(f"✓ the log at size {new} is an untouched extension of the log at size {old}")
@@ -167,9 +158,8 @@ def check(args: argparse.Namespace) -> int:
 def export(args: argparse.Namespace) -> int:
     cfg = _config(args)
     ledger = _ledger(cfg)
-    verifiers = _verifiers(cfg, [])
-    anchors = [DirectoryAnchor(d) for d in cfg.anchor_dirs if Path(d).exists()]
-    report = audit(ledger.store, verifiers, anchors)
+    verifiers = _trust(cfg, [])
+    report = audit(ledger.store, verifiers, _anchors(cfg, []), origin=_origin(cfg, args))
     pack = queries.evidence_pack(ledger, report, [v.encode() for v in verifiers], args.start, args.end)
     _dump(pack, args.output)
     return 0 if report.ok else 1
@@ -183,8 +173,7 @@ def attack(args: argparse.Namespace) -> int:
             print(f"{key:10} {title}")
         return 0
     cfg = _config(args)
-    anchors = [DirectoryAnchor(d) for d in cfg.anchor_dirs if Path(d).exists()]
-    result = run_attack(_ledger(cfg), args.name, _verifiers(cfg, []), list(anchors))
+    result = run_attack(_ledger(cfg), args.name, _trust(cfg, []), _anchors(cfg, []))
     print(f"attack: {result['action']}")
     from .ledger.audit import Finding, Report
     r = result["report"]

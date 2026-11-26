@@ -9,6 +9,7 @@ import pytest
 from flagtrail.config import Config
 from flagtrail.flagsmith.client import Environment
 from flagtrail.runtime import Runtime
+from flagtrail.trail_init import init_trail
 
 FIX = Path(__file__).parent / "fixtures"
 SECRET = "test-secret"
@@ -61,10 +62,14 @@ def runtime(tmp_path):
     cfg = Config(data_dir=tmp_path / "data", key_file=tmp_path / "data" / "signing.key",
                  webhook_secret=SECRET, anchor_dirs=[str(tmp_path / "anchor")], demo=True,
                  origin="test.local/flagtrail")
+    trail = init_trail(cfg, cfg.origin)
+    cfg.trusted_keys = [trail.verifier.encode()]
     rt = Runtime.build(cfg)
     fake = FakeFlagsmith()
     rt.recorder.client = fake  # type: ignore[assignment]
     rt.recorder.grace = 0.0
     rt.fake = fake  # type: ignore[attr-defined]
+    rt.watcher.startup()
     yield rt
     rt.ledger.close()
+    rt._lock.close()

@@ -11,7 +11,7 @@ from typing import Any
 
 from .alerts import Alert
 from .flagsmith.reconcile import PostgresAuditSource, compare
-from .ledger import Anchor, Report, TamperDetected, Verifier, audit
+from .ledger import Anchor, Finding, Report, Verifier, audit
 from .recorder import Recorder
 
 log = logging.getLogger("flagtrail.watcher")
@@ -84,8 +84,8 @@ class Watcher:
             ("suspects", 1.0, self.recorder.flush_suspects),
             ("reconcile", s.reconcile, self.reconcile),
             ("heartbeat", s.heartbeat, self.heartbeat),
+            ("verify", s.verify, self.verify),  # verify first: never seal unverified state
             ("seal", s.seal, self.seal),
-            ("verify", s.verify, self.verify),
         ]
         for name, every, fn in steps:
             due = self._due(name, every, now)  # always updates the schedule, even when forced
@@ -98,24 +98,49 @@ class Watcher:
         if force_snapshot:  # seal right after an event, so proofs are available fast
             self.seal()
 
+
     def heartbeat(self) -> None:
         self.ledger.append("flagtrail.heartbeat", {"size": self.ledger.size})
 
+    def startup(self) -> None:
+        """Verify before doing anything, and account for entries a crash left unsigned."""
+        report = self.verify()
+        if report.ok and report.sealed_size < self.ledger.size:
+            first, last = report.sealed_size, self.ledger.size - 1
+            self.recorder.raise_alert(Alert(
+                "UNSEALED_AT_STARTUP", "warning",
+                f"entries {first}..{last} were recorded but never signed before the last shutdown",
+                "They were not protected while flagtrail was down and are being signed now; "
+                "treat them with care.", context={"first": first, "last": last}))
+        self.seal()
+
+    def _block(self, reason: str) -> None:
+        if not self.sealing_blocked:
+            self.sealing_blocked = True
+            self.recorder.alerter.send(Alert("SEALING_BLOCKED", "critical",
+                                             "flagtrail stopped signing new history", reason))
+
     def seal(self) -> str | None:
+        """Sign new entries, failing closed: any doubt means no signature and an alert."""
+        if self.report is None or not self.report.ok:
+            self._block("the last verification failed; refusing to sign until it passes")
+            return None
         try:
             note = self.ledger.checkpoint()
-            self.sealing_blocked = False
-            return note
-        except TamperDetected as exc:
-            if not self.sealing_blocked:
-                self.sealing_blocked = True
-                self.recorder.alerter.send(Alert("SEALING_BLOCKED", "critical",
-                                                 "flagtrail refused to sign tampered history",
-                                                 str(exc)))
+        except Exception as exc:
+            self._block(f"{type(exc).__name__}: {exc}")
             return None
+        if self.sealing_blocked:
+            self.sealing_blocked = False
+            log.warning("sealing resumed")
+        return note
 
     def verify(self) -> Report:
-        report = audit(self.ledger.store, self.verifiers, self.anchors)
+        try:
+            report = audit(self.ledger.store, self.verifiers, self.anchors, origin=self.ledger.origin)
+        except Exception as exc:  # audit() fails closed itself; this is belt and braces
+            report = Report(self.ledger.origin, self.ledger.size, "", findings=[Finding(
+                "AUDIT_FAILED", "critical", f"{type(exc).__name__}: {exc}")])
         was_ok = self.report.ok if self.report else True
         self.report = report
         if was_ok and not report.ok:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import __version__
+from .. import __version__, posture
 from ..runtime import Runtime
 
 
@@ -31,6 +31,7 @@ def status(rt: Runtime) -> dict[str, Any]:
         "pending_suspects": len(rt.recorder.suspects),
         "last_error": rt.watcher.last_error,
         "demo": rt.config.demo,
+        "posture": posture.as_dicts(rt.posture),
     }
 
 

@@ -79,8 +79,8 @@ def test_restart_restores_state(runtime):
 
 def test_watcher_seals_and_verifies(runtime):
     runtime.recorder.snapshot_all()
-    runtime.watcher.tick(force=True)
-    report = runtime.watcher.report
+    runtime.watcher.tick(force=True)  # verifies, then seals
+    report = runtime.watcher.verify()
     assert report.ok and report.sealed_size == runtime.ledger.size
     assert list((runtime.config.data_dir.parent / "anchor").glob("*.checkpoint"))
 
