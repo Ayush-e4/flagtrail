@@ -12,7 +12,6 @@ from .anchors import (
     DirectoryAnchor,
     GitAnchor,
     WebhookAnchor,
-    WitnessFile,
 )
 from .audit import Finding, Report, audit
 from .canonical import canonicalize
@@ -27,6 +26,7 @@ from .proofs import (
     verify_inclusion_bundle,
 )
 from .store import SQLiteStore
+from .witness_file import WitnessFile
 
 __all__ = [
     "Anchor", "AnchorRecord", "AnchorUnavailable", "Checkpoint", "DirectoryAnchor", "Entry",

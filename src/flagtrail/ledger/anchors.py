@@ -13,10 +13,8 @@ bad file can never hide the good ones.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -165,46 +163,6 @@ def clone_anchor(url: str, dest: str | Path) -> DirectoryAnchor:
     from ..http import redact
 
     return DirectoryAnchor(dest, f"git-remote:{redact(url) if '://' in url else url}", create=False)
-
-
-class WitnessFile:
-    """A verifier's memory: the newest checkpoint it has already accepted.
-
-    An auditor or CI job keeps this file on *its* side. Every later run must
-    extend it, so a rollback is caught even if every anchor on the host was
-    rewritten.
-    """
-
-    readable = True
-
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
-        self.name = f"witness:{self.path}"
-
-    def read(self) -> list[AnchorRecord]:
-        if not self.path.exists():
-            return []
-        try:
-            return [AnchorRecord(self.path.name, self.path.read_text(encoding="utf-8"))]
-        except (OSError, ValueError) as exc:
-            return [AnchorRecord(self.path.name, None, f"unreadable witness file: {exc}")]
-
-    def newest(self) -> AnchorRecord | None:
-        records = self.read()
-        return records[0] if records else None
-
-    def publish(self, signed_checkpoint: str) -> None:
-        """Atomic and durable: a crash leaves the old or the new checkpoint, never half."""
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(signed_checkpoint)
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp, self.path)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
 
 
 class WebhookAnchor:
