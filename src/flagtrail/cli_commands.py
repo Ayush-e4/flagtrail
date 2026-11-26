@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import queries
+from . import posture, queries
 from .cli_output import print_entry, print_report
 from .cli_support import _anchors, _config, _dump, _ledger, _origin, _trust
 from .config import Config
@@ -45,7 +45,7 @@ def init(args: argparse.Namespace) -> int:
     print("\nAdd to the recorder's environment, and give the key to every auditor:")
     print(f"  FLAGTRAIL_ORIGIN={trail.origin}")
     print(f"  FLAGTRAIL_TRUSTED_KEYS={trail.verifier.encode()}")
-    if trail.key_file:
+    if trail.key_file and posture.inside(Path(trail.key_file), cfg.data_dir):
         print("\nMove the signing key off this disk (a secret mount or KMS) and point "
               "FLAGTRAIL_KEY_FILE at it: whoever can read it can re-sign history.")
     return 0

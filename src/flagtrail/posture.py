@@ -24,7 +24,7 @@ class Issue:
     message: str
 
 
-def _inside(child: Path, parent: Path) -> bool:
+def inside(child: Path, parent: Path) -> bool:
     try:
         child.resolve().relative_to(parent.resolve())
         return True
@@ -45,10 +45,10 @@ def check(cfg: Config) -> list[Issue]:
         add("KEY_IN_ENVIRONMENT", "medium", "the signing key is passed in an environment variable, "
             "visible to anyone who can read this process's environment; prefer "
             "FLAGTRAIL_KEY_FILE on a secret mount")
-    elif cfg.key_file and _inside(cfg.key_file, cfg.data_dir):
+    elif cfg.key_file and inside(cfg.key_file, cfg.data_dir):
         add("KEY_NEXT_TO_DATA", "high", "the signing key sits next to the trail; whoever can "
             "rewrite the trail can also re-sign it. Move it to a secret mount or KMS.")
-    external = [d for d in cfg.anchor_dirs if not _inside(Path(d), cfg.data_dir)]
+    external = [d for d in cfg.anchor_dirs if not inside(Path(d), cfg.data_dir)]
     if not (external or cfg.git_anchor_push or cfg.webhook_anchor):
         add("NO_EXTERNAL_ANCHOR", "high", "every anchor lives on the same disk as the trail, so "
             "a host owner can rewrite them together. Add an anchor they can't modify: an "
