@@ -1,0 +1,172 @@
+"""The ledger: an append-only, signed, anchored Merkle log of JSON records."""
+
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from .anchors import Anchor
+from .canonical import canonicalize
+from .merkle import MerkleTree, leaf_hash
+from .note import Checkpoint, Signer, Verifier, verify_note
+from .store import Row, SQLiteStore
+
+FORMAT_VERSION = 1
+
+
+class TamperDetected(Exception):
+    """Raised when the writer finds its own history no longer matches what it signed."""
+
+
+def utcnow() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def make_body(seq: int, at: str, kind: str, data: Any) -> bytes:
+    return canonicalize({"v": FORMAT_VERSION, "seq": seq, "at": at, "kind": kind, "data": data})
+
+
+@dataclass(frozen=True)
+class Entry:
+    seq: int
+    at: str
+    kind: str
+    data: Any
+    body: bytes
+    leaf_hash: bytes
+
+    @classmethod
+    def from_body(cls, body: bytes) -> Entry:
+        obj = json.loads(body)
+        return cls(obj["seq"], obj["at"], obj["kind"], obj["data"], body, leaf_hash(body))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"seq": self.seq, "at": self.at, "kind": self.kind, "data": self.data,
+                "leaf_hash": self.leaf_hash.hex()}
+
+
+class Ledger:
+    def __init__(self, store: SQLiteStore, *, origin: str | None = None,
+                 signer: Signer | None = None, anchors: Sequence[Anchor] = ()) -> None:
+        self.store = store
+        self.signer = signer
+        self.anchors = list(anchors)
+        self.anchor_errors: dict[str, str] = {}
+        self._lock = threading.RLock()
+
+        stored = store.get_meta("origin")
+        if stored is None:
+            stored = origin or f"flagtrail.local/{secrets.token_hex(6)}"
+            store.set_meta("origin", stored)
+            store.set_meta("format", str(FORMAT_VERSION))
+        elif origin is not None and origin != stored:
+            raise ValueError(f"ledger origin is {stored!r}, not {origin!r}")
+        self.origin = stored
+        # Rebuild from the bodies, not from stored leaf hashes: what we sign
+        # must be derived from the data itself.
+        self.tree = MerkleTree(leaf_hash(r.body) for r in store.rows())
+
+    @classmethod
+    def open(cls, path: str | Path, **kwargs: Any) -> Ledger:
+        return cls(SQLiteStore(path), **kwargs)
+
+    def close(self) -> None:
+        self.store.close()
+
+    # -- reading -------------------------------------------------------------
+
+    @property
+    def size(self) -> int:
+        return self.tree.size
+
+    def root(self, size: int | None = None) -> bytes:
+        return self.tree.root(size)
+
+    def get(self, seq: int) -> Entry | None:
+        row = self.store.get(seq)
+        return Entry.from_body(row.body) if row else None
+
+    def entries(self, start: int = 0, end: int | None = None, **filters: Any) -> Iterator[Entry]:
+        for row in self.store.rows(start, end, **filters):
+            yield Entry.from_body(row.body)
+
+    def latest_checkpoint(self) -> str | None:
+        return self.store.latest_checkpoint()
+
+    # -- writing -------------------------------------------------------------
+
+    def append(self, kind: str, data: Any, *, at: str | None = None) -> Entry:
+        if not kind:
+            raise ValueError("kind is required")
+        with self._lock:
+            seq = self.tree.size
+            if self.store.next_seq() != seq:
+                raise TamperDetected(
+                    f"store has rows up to {self.store.next_seq() - 1}, expected {seq - 1}"
+                )
+            at = at or utcnow()
+            body = make_body(seq, at, kind, data)
+            lh = leaf_hash(body)
+            self.store.append(Row(seq, at, kind, body, lh))
+            self.tree.append_leaf_hash(lh)
+            return Entry(seq, at, kind, json.loads(body)["data"], body, lh)
+
+    def checkpoint(self, *, force: bool = False) -> str | None:
+        """Sign the current tree head, store it and publish it to every anchor.
+
+        Before signing, the writer checks that its tree still extends the
+        newest checkpoint it can find. It never signs over a history that was
+        changed underneath it. Returns None if nothing new needs sealing.
+        """
+        if self.signer is None:
+            raise RuntimeError("ledger was opened without a signing key")
+        with self._lock:
+            latest = self._guard()
+            if latest is not None and latest.size == self.size and not force:
+                return None
+            note = Checkpoint(self.origin, self.size, self.root()).sign(self.signer)
+            self.store.add_checkpoint(self.size, note, utcnow())
+            for anchor in self.anchors:
+                try:
+                    anchor.publish(note)
+                    self.anchor_errors.pop(anchor.name, None)
+                except Exception as exc:  # an anchor outage must not stop capture
+                    self.anchor_errors[anchor.name] = f"{type(exc).__name__}: {exc}"
+            return note
+
+    def _guard(self) -> Checkpoint | None:
+        assert self.signer is not None
+        verifier = self.signer.verifier()
+        notes = [self.store.latest_checkpoint()]
+        for anchor in self.anchors:
+            latest = getattr(anchor, "latest", None)
+            notes.append(latest() if latest else None)
+        newest: Checkpoint | None = None
+        for note in notes:
+            if not note:
+                continue
+            text, good = verify_note(note, verifier)
+            if not good:
+                continue
+            cp = Checkpoint.parse_body(text)
+            if cp.origin != self.origin:
+                continue
+            if cp.size > self.size or self.tree.root(cp.size) != cp.root:
+                raise TamperDetected(
+                    f"history no longer matches signed checkpoint at size {cp.size}; "
+                    "refusing to sign. Run `flagtrail verify` to locate the change."
+                )
+            if newest is None or cp.size > newest.size:
+                newest = cp
+        return newest
+
+    def verifier(self) -> Verifier:
+        if self.signer is None:
+            raise RuntimeError("ledger was opened without a signing key")
+        return self.signer.verifier()

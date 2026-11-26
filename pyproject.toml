@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "flagtrail"
+version = "0.1.0"
+description = "Tamper-evident, verifiable audit trail for self-hosted Flagsmith, built on an RFC 9162 Merkle log"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Ayush-e4" }]
+keywords = ["flagsmith", "feature-flags", "audit-log", "merkle-tree", "transparency-log", "tamper-evident"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security :: Cryptography",
+  "Topic :: System :: Logging",
+]
+dependencies = ["cryptography>=42"]
+
+[project.scripts]
+flagtrail = "flagtrail.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "hypothesis>=6.100"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/flagtrail"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

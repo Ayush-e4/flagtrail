@@ -1,0 +1,151 @@
+"""SQLite storage for the ledger.
+
+The store is deliberately dumb: it keeps rows and nothing it holds is
+trusted. Whoever can write to the database can change any row, so every
+guarantee comes from recomputing hashes and checking signed checkpoints
+(see ``audit.py``), never from the store itself.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS entries (
+    seq       INTEGER PRIMARY KEY,
+    at        TEXT NOT NULL,
+    kind      TEXT NOT NULL,
+    body      BLOB NOT NULL,
+    leaf_hash BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS entries_kind ON entries(kind);
+CREATE INDEX IF NOT EXISTS entries_at ON entries(at);
+CREATE TABLE IF NOT EXISTS checkpoints (
+    size       INTEGER PRIMARY KEY,
+    note       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
+
+def _blob(value: object) -> bytes:
+    # An attacker editing rows by hand may turn BLOBs into TEXT; read either.
+    return value.encode() if isinstance(value, str) else bytes(value)  # type: ignore[arg-type]
+
+
+@dataclass(frozen=True)
+class Row:
+    seq: int
+    at: str
+    kind: str
+    body: bytes
+    leaf_hash: bytes
+
+
+class SQLiteStore:
+    def __init__(self, path: str | Path) -> None:
+        self.path = str(path)
+        self._lock = threading.RLock()
+        self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        if self.path != ":memory:":
+            self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=FULL")
+        self._db.executescript(SCHEMA)
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
+
+    # -- meta ----------------------------------------------------------------
+
+    def get_meta(self, key: str) -> str | None:
+        with self._lock:
+            row = self._db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
+
+    # -- entries -------------------------------------------------------------
+
+    def append(self, row: Row) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO entries(seq, at, kind, body, leaf_hash) VALUES (?, ?, ?, ?, ?)",
+                (row.seq, row.at, row.kind, row.body, row.leaf_hash),
+            )
+
+    def count(self) -> int:
+        with self._lock:
+            return self._db.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+
+    def next_seq(self) -> int:
+        with self._lock:
+            value = self._db.execute("SELECT MAX(seq) FROM entries").fetchone()[0]
+        return 0 if value is None else value + 1
+
+    def get(self, seq: int) -> Row | None:
+        with self._lock:
+            r = self._db.execute(
+                "SELECT seq, at, kind, body, leaf_hash FROM entries WHERE seq = ?", (seq,)
+            ).fetchone()
+        return Row(r[0], r[1], r[2], _blob(r[3]), _blob(r[4])) if r else None
+
+    def rows(self, start: int = 0, end: int | None = None, *, kind: str | None = None,
+             newest_first: bool = False, limit: int | None = None) -> Iterator[Row]:
+        sql = "SELECT seq, at, kind, body, leaf_hash FROM entries WHERE seq >= ?"
+        args: list[object] = [start]
+        if end is not None:
+            sql += " AND seq < ?"
+            args.append(end)
+        if kind is not None:
+            sql += " AND kind = ?"
+            args.append(kind)
+        sql += " ORDER BY seq " + ("DESC" if newest_first else "ASC")
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(limit)
+        with self._lock:
+            fetched = self._db.execute(sql, args).fetchall()
+        for r in fetched:
+            yield Row(r[0], r[1], r[2], _blob(r[3]), _blob(r[4]))
+
+    # -- checkpoints ---------------------------------------------------------
+
+    def add_checkpoint(self, size: int, note: str, created_at: str) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT OR REPLACE INTO checkpoints(size, note, created_at) VALUES (?, ?, ?)",
+                (size, note, created_at),
+            )
+
+    def checkpoints(self) -> list[tuple[int, str]]:
+        with self._lock:
+            return [(r[0], r[1]) for r in self._db.execute(
+                "SELECT size, note FROM checkpoints ORDER BY size"
+            )]
+
+    def latest_checkpoint(self) -> str | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT note FROM checkpoints ORDER BY size DESC LIMIT 1"
+            ).fetchone()
+        return row[0] if row else None
+
+    def execute(self, sql: str, args: tuple = ()) -> list[tuple]:
+        """Raw access, used by tests and the tamper demo to play the attacker."""
+        with self._lock:
+            return self._db.execute(sql, args).fetchall()
