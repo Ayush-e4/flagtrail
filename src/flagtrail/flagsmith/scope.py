@@ -13,6 +13,8 @@ from typing import Any
 
 SEGMENTS = "@segments"
 SETTINGS = "@settings"
+EXPERIMENT = "@experiment:"  # + id: that experiment and its rollout segment, nothing else
+METRIC = "@metric:"  # + id: that metric's definition, wherever an experiment uses it
 
 # Feature names as they appear in Flagsmith audit messages, e.g.
 # "... for feature 'x' and identity 'y'", "New version published for feature: x",
@@ -22,7 +24,8 @@ _FEATURE_RES = [re.compile(p) for p in (
 
 
 def scope(data: dict[str, Any]) -> str | None:
-    """A feature name, ``@segments``, ``@settings``, or None (explains nothing)."""
+    """A feature name, ``@segments``, ``@settings``, ``@experiment:<id>``, or None
+    (explains nothing)."""
     if data.get("feature"):
         return str(data["feature"])
     for rx in _FEATURE_RES:
@@ -34,7 +37,17 @@ def scope(data: dict[str, Any]) -> str | None:
         return SEGMENTS
     if kind == "ENVIRONMENT":
         return SETTINGS
+    oid = data.get("object_id")
+    if kind == "EXPERIMENT" and isinstance(oid, int):
+        return f"{EXPERIMENT}{oid}"
+    if kind == "METRIC" and isinstance(oid, int):
+        return f"{METRIC}{oid}"
     return None
+
+
+def project_wide(s: str) -> bool:
+    """Segments belong to the project, so they change in every environment's state."""
+    return s.startswith(EXPERIMENT)
 
 
 def _explained(path: str, scopes: set[str]) -> bool:
@@ -43,6 +56,13 @@ def _explained(path: str, scopes: set[str]) -> bool:
         return True
     if SETTINGS in scopes and parts[0] in ("settings", "environment"):
         return True
+    if len(parts) == 2 and parts[0] == "segments" and parts[1].startswith("experiment-") \
+            and parts[1].endswith("-rollout") and f"{EXPERIMENT}{parts[1][11:-8]}" in scopes:
+        return True  # Flagsmith names an experiment's rollout segment experiment-<id>-rollout
+    if len(parts) >= 2 and parts[0] == "experiments":
+        if f"{EXPERIMENT}{parts[1]}" in scopes:
+            return True
+        return len(parts) >= 4 and parts[2] == "metrics" and f"{METRIC}{parts[3]}" in scopes
     return len(parts) >= 2 and parts[0] == "flags" and parts[1] in scopes
 
 

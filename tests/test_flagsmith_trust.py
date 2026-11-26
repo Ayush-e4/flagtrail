@@ -195,3 +195,29 @@ def test_one_webhook_pair_explains_only_the_newest_matching_change(runtime):
     got = sorted((a.data["about"], a.data["code"]) for a in rec.flush_suspects(LATER))
     assert got == [(sql.seq, "SILENT_CHANGE"), (unaudited.seq, "SILENT_CHANGE")]
     assert genuine.seq not in [a for a, _ in got]
+
+
+def _experiment_starts(rt, seg_name, exp_id=7):
+    """Flagsmith adds the experiment's rollout segment to the project (every environment)."""
+    rec = rt.recorder
+    rec.snapshot_all()
+    for doc in rt.fake.docs.values():
+        doc.setdefault("project", {}).setdefault("segments", []).append(
+            {"name": seg_name, "rules": [{"type": "ALL", "rules": [], "conditions": [
+                {"operator": "PERCENTAGE_SPLIT", "property_": "$.identity.key", "value": "100.0"}]}]})
+    event = _audit_event("Experiment 'Green' running for environment Production", "EXPERIMENT")(True)
+    event["data"]["related_object_id"] = exp_id
+    rec.ingest_webhook(*signed(event))
+    rec.snapshot_all()
+    return [a.data["code"] for a in rec.flush_suspects(LATER)]
+
+
+def test_experiment_event_explains_its_rollout_segment_in_every_environment(runtime):
+    assert _experiment_starts(runtime, "experiment-7-rollout") == []
+
+
+def test_experiment_event_explains_nothing_else(runtime):
+    assert _experiment_starts(runtime, "experiment-8-rollout") == ["SILENT_CHANGE"] * 2
+    from flagtrail.flagsmith.scope import covered
+    assert not covered([{"path": "flags.checkout_v2.enabled"}], {"@experiment:7"})
+    assert not covered([{"path": "segments.beta_users"}], {"@experiment:7"})

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from flagtrail.config import Config
-from flagtrail.flagsmith.client import Environment
+from flagtrail.flagsmith.client import Environment, FlagsmithError
 from flagtrail.runtime import Runtime
 from flagtrail.trail_init import init_trail
 
@@ -28,6 +28,18 @@ class FakeFlagsmith:
         }
         self.envs = [Environment(1, "Development", "dev-key", 1, "Explore Project"),
                      Environment(2, "Production", "prod-key", 1, "Explore Project")]
+        self.exps: dict[str, list] = {}     # api key -> experiments; absent = experimentation off
+        self.metric_defs: dict[str, list] = {}
+
+    def experiments(self, api_key):
+        if api_key not in self.exps:
+            raise FlagsmithError("HTTP 403", 403)
+        return copy.deepcopy(self.exps[api_key])
+
+    def metrics(self, api_key):
+        if api_key not in self.exps:
+            raise FlagsmithError("HTTP 403", 403)
+        return copy.deepcopy(self.metric_defs.get(api_key, []))
 
     def environments(self):
         return list(self.envs)

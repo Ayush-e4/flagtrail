@@ -46,6 +46,9 @@ class _Any:
 
 
 ANY: Any = _Any()  # in a reveal path, matches every key or index ("*" in parse_path)
+# Ends a reveal path that opens a node but none of its members: the reader learns
+# how many there are, and nothing about them.
+NOTHING: Any = type("_Nothing", (), {"__repr__": lambda self: "NOTHING"})()
 Path = tuple[Any, ...]  # one reveal pattern: keys or array indices (strings), or ANY
 
 

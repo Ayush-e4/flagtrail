@@ -19,7 +19,9 @@ MAX_PAGES = 1000  # a hostile server must not keep us paging forever
 
 
 class FlagsmithError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status  # the HTTP status, when Flagsmith answered with an error
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,8 @@ class FlagsmithClient:
             if 300 <= exc.code < 400:
                 raise FlagsmithError(f"{method} {http.redact(url)}: refusing a redirect") from exc
             detail = oneline(exc.read(300).decode(errors="replace"), 300)
-            raise FlagsmithError(f"{method} {http.redact(url)}: HTTP {exc.code} {detail}") from exc
+            raise FlagsmithError(f"{method} {http.redact(url)}: HTTP {exc.code} {detail}",
+                                 exc.code) from exc
         except (urllib.error.URLError, ValueError, OSError) as exc:
             raise FlagsmithError(f"{method} {http.redact(url)}: {exc}") from exc
         try:
@@ -111,6 +114,12 @@ class FlagsmithClient:
         if not isinstance(doc, dict):
             raise FlagsmithError("unexpected environment document")
         return doc
+
+    def experiments(self, api_key: str) -> list[dict[str, Any]]:
+        return self._paged(f"environments/{urllib.parse.quote(api_key)}/experiments/")
+
+    def metrics(self, api_key: str) -> list[dict[str, Any]]:
+        return self._paged(f"environments/{urllib.parse.quote(api_key)}/experiment-metrics/")
 
     # -- webhook registration ------------------------------------------------
 

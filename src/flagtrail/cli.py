@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__
+from . import __version__, cli_experiment
 from . import cli_commands as cmd
 from . import cli_proofs as proofs
 from .ledger import TamperDetected
@@ -99,6 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--output")
     s.set_defaults(fn=proofs.attest)
 
+    s = sub.add_parser("experiment", help="prove a Flagsmith experiment ran as planned: "
+                       "pre-registered, with its plan and what users were served unchanged")
+    s.add_argument("environment", help="name, Project/Name or numeric id")
+    s.add_argument("experiment", help="experiment id or name")
+    s.add_argument("-o", "--output")
+    s.set_defaults(fn=cli_experiment.experiment)
+
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")
     s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
@@ -106,6 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
     for opt, dest, what in (("--flag", "flag", "flag"), ("--env", "env", "environment"),
                             ("--from", "start", "start time"), ("--to", "end", "end time")):
         s.add_argument(opt, dest=dest, help=f"attestations: refuse one for any other {what}")
+    s.add_argument("--experiment", help="experiment proofs: refuse one for any other experiment")
     s.set_defaults(fn=proofs.check)
 
     s = sub.add_parser("export", help="write an evidence pack for auditors")

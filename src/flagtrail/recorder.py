@@ -21,10 +21,10 @@ from typing import Any
 
 from .alerts import Alert, Alerter
 from .explain import Report, Suspect, expectation, explained_by
+from .flagsmith import experiments, webhooks
 from .flagsmith import snapshot as snap
-from .flagsmith import webhooks
 from .flagsmith.client import Environment, FlagsmithClient
-from .flagsmith.scope import scope
+from .flagsmith.scope import project_wide, scope
 from .ledger import Entry, Ledger
 from .replay import FRESH, UNDATED, ReplayGuard, body_digest, event_time
 from .sanitize import oneline
@@ -108,7 +108,7 @@ class Recorder:
         """
         if feature is None or (env_id is None and project is None):
             return
-        targets = [env_id] if env_id is not None else [
+        targets = [env_id] if env_id is not None and not project_wide(feature) else [
             e.id for e in self.environments.values() if e.project_name == project]
         report = Report(seq, time.monotonic(), time.time(), feature, expect)
         for t in targets:
@@ -160,7 +160,9 @@ class Recorder:
 
     def snapshot(self, env: Environment) -> Entry | None:
         assert self.client is not None
-        state = snap.normalize(self.client.environment_document(env.api_key))
+        found = experiments.fetch(self.client, env.api_key)  # first: then "running" means the
+        state = experiments.merge(  # document below was read after the experiment started
+            snap.normalize(self.client.environment_document(env.api_key)), found)
         h = snap.state_hash(state)
         with self.lock:
             last = self.states.get(env.id)

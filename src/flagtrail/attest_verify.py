@@ -28,11 +28,20 @@ def verify_attestation(bundle: Any, *verifiers: Any,
 
     ``expect`` may hold ``flag``, ``environment`` (id, name or "Project/Name"),
     ``from`` and ``to`` (any ISO 8601; ``to`` None means "until now")."""
+    result, _ = open_attestation(bundle, verifiers)
+    if expect:
+        _bind(result, expect)
+    return result
+
+
+def open_attestation(bundle: Any, verifiers: tuple[Any, ...], counted: tuple[str, ...] = ()
+                     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The result plus every proven entry as disclosed. ``counted`` names override
+    groups shown only as a count (experiment proofs: how many users were placed by
+    hand, never who)."""
     try:
-        result = _verify(bundle, verifiers)
-        if expect:
-            _bind(result, expect)
-        return result
+        entries: list[dict[str, Any]] = []
+        return _verify(bundle, verifiers, counted, entries), entries
     except ProofError:
         raise
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
@@ -76,7 +85,8 @@ def _window(b: dict[str, Any]) -> dict[str, Any]:
     return {"from": start, "to": end}
 
 
-def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
+def _verify(b: Any, verifiers: tuple[Any, ...], counted: tuple[str, ...],
+            entries: list[dict[str, Any]]) -> dict[str, Any]:
     if not isinstance(b, dict) or b.get("format") != FORMAT:
         raise ProofError("not a flagtrail attestation")
     items, flag, env_id = b["entries"], b["flag"], b["environment_id"]
@@ -88,7 +98,6 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
     window = _window(b)
     timeline: list[dict[str, Any]] = []
     problems: list[str] = []
-    entries: list[dict[str, Any]] = []
     for n, item in enumerate(items):
         if not isinstance(item, dict) or not _same(item.get("index"), items[0].get("index") + n):
             raise ProofError("entries must be consecutive, with nothing left out")
@@ -101,7 +110,7 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
         if entries and e["at"] < entries[-1]["at"]:
             problems.append(f"entry {e['seq']} is dated before the entry preceding it")
         entries.append(e)
-        point = _point(e, n, flag, env_id, problems)
+        point = _point(e, n, flag, env_id, problems, counted)
         if point is not None and (not timeline or _state(timeline[-1]) != _state(point)):
             timeline.append(point)
     first, last = entries[0], entries[-1]
@@ -130,8 +139,8 @@ def _state(point: dict[str, Any]) -> bytes:
     return canonicalize({k: v for k, v in point.items() if k not in ("seq", "at")})
 
 
-def _point(e: dict[str, Any], n: int, flag: str, env_id: Any,
-           problems: list[str]) -> dict[str, Any] | None:
+def _point(e: dict[str, Any], n: int, flag: str, env_id: Any, problems: list[str],
+           counted: tuple[str, ...] = ()) -> dict[str, Any] | None:
     """One snapshot of the environment -> the flag's disclosed state in it."""
     if e["kind"] != SNAPSHOT or not isinstance(e["data"], dict):
         if n == 0:
@@ -170,8 +179,13 @@ def _point(e: dict[str, Any], n: int, flag: str, env_id: Any,
             problems.append(f"snapshot {seq} withholds {_q(flag)}'s {_q(k)}")
     if any(k not in names for k in f):
         problems.append(f"snapshot {seq} shows {_q(flag)} fields its field list doesn't name")
+    counts = {k: len(f[k]) for k in counted if isinstance(f.get(k), dict)}
     for r in e["redacted"]:
         p = r["path"]
-        if len(p) > 3 and p[:3] == ["state", "flags", flag] and p[3] in f:
+        if len(p) == 4 and p[:3] == ["state", "flags", flag] and p[3] in counts:
+            counts[p[3]] += r["hidden"]  # shown as a count: the members stay hidden
+        elif len(p) > 3 and p[:3] == ["state", "flags", flag] and p[3] in f:
             problems.append(f"snapshot {seq} withholds part of {_q(flag)}'s {_q(p[3])}")
-    return {"seq": seq, "at": at, "disclosed": True, "state": f, "withheld": sorted(withheld)}
+    point = {"seq": seq, "at": at, "disclosed": True,
+             "state": {k: v for k, v in f.items() if k not in counts}, "withheld": sorted(withheld)}
+    return {**point, "counts": counts} if counted else point

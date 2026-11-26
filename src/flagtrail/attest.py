@@ -20,6 +20,7 @@ salted digests (``ledger/disclose.py``), so nothing else can be read or guessed.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from .attest_verify import FORMAT, MAX_ENTRIES, OVERRIDES, SNAPSHOT, verify_attestation
@@ -29,20 +30,25 @@ from .ledger.proofs import _b64, _covering_checkpoint
 from .queries import parse_time, resolve_environment
 
 
-def _paths(e: Entry, flag: str, segments: bool, identities: bool) -> list[Path]:
+def _paths(e: Entry, flag: str, segments: bool, identities: bool,
+           count: tuple[str, ...] = ()) -> list[Path]:
     """The environment, the flag's field list, and every field of the flag in full,
-    except override groups that weren't asked for. Keys are literal: a flag named
-    "*" is just a name."""
+    except override groups that weren't asked for, or are only ``count``ed. Keys are
+    literal: a flag named "*" is just a name."""
     if "fields" not in e.data:
         raise ProofError(f"snapshot {e.seq} predates attestations; choose a later window")
     skip = {k for k, on in zip(OVERRIDES, (segments, identities), strict=True) if not on}
     fields = e.data["state"]["flags"].get(flag, {})
     return [("environment",), ("environment_id",), ("project",), ("fields", flag),
-            *(("state", "flags", flag, k) for k in fields if k not in skip)]
+            *(("state", "flags", flag, k) for k in fields if k not in skip and k not in count),
+            *(("state", "flags", flag, k, disclose.NOTHING) for k in fields if k in count)]
 
 
 def attestation(ledger: Ledger, environment: str, flag: str, start: str, end: str | None = None,
-                *, segments: bool = False, identities: bool = False) -> dict[str, Any]:
+                *, segments: bool = False, identities: bool = False, count: tuple[str, ...] = (),
+                extra: Callable[[Entry], list[Path]] | None = None) -> dict[str, Any]:
+    """``count`` and ``extra`` are for proofs built on attestations (experiments):
+    override groups shown only as a count, and more to open in each snapshot."""
     start, end = parse_time(start), parse_time(end) if end else None
     if end is not None and end < start:
         raise ValueError("the window ends before it starts")
@@ -63,7 +69,8 @@ def attestation(ledger: Ledger, environment: str, flag: str, start: str, end: st
         reveal: list[Path] = []
         if e.kind == SNAPSHOT:
             mine = str(e.data.get("environment_id")) == env_id
-            reveal = _paths(e, flag, segments, identities) if mine else [("environment_id",)]
+            reveal = [*_paths(e, flag, segments, identities, count),
+                      *(extra(e) if extra else [])] if mine else [("environment_id",)]
         shown: list[str] = []
         disclose.commit(e.salted, reveal, shown)
         items.append({"index": e.seq, "entry": e.body.decode(), "disclosures": shown,

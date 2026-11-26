@@ -13,6 +13,7 @@ x-flagsmith-env: &flagsmith-env
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-demo-only-change-me}
   ENVIRONMENT: production
   TASK_RUN_METHOD: TASK_PROCESSOR
+  EXPERIMENTATION_ENABLED: "true"
   FLAGSMITH_DOMAIN: localhost:${FLAGSMITH_PORT:-8000}
   SSRF_ALLOWED_HOSTS: flagtrail.internal  # lets Flagsmith deliver webhooks to flagtrail
 

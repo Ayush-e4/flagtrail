@@ -20,7 +20,7 @@ from typing import Any
 from .alerts import Alert
 from .flagsmith.client import Environment
 from .flagsmith.reconcile import Discrepancy, compare, history_digest
-from .flagsmith.scope import SEGMENTS, SETTINGS, scope, unexplained
+from .flagsmith.scope import EXPERIMENT, METRIC, SEGMENTS, SETTINGS, project_wide, scope, unexplained
 
 log = logging.getLogger("flagtrail.reconcile")
 BASELINE = "flagsmith.audit_baseline"
@@ -39,12 +39,12 @@ class Corroborator:
         for r in self.source.rows_since(start):
             if r.id in self.used:
                 continue
-            if r.environment_id is None:
+            s = scope({"log": r.log, "object_type": r.object_type, "object_id": r.object_id})
+            if r.environment_id is None or (s and project_wide(s)):
                 if r.project_id != env.project_id:
                     continue
             elif r.environment_id != env.id:
                 continue
-            s = scope({"log": r.log, "object_type": r.object_type})
             if s in needed and s not in out:
                 out.add(s)
                 self.used.add(r.id)
@@ -61,6 +61,12 @@ def candidate_scopes(changes: list[dict[str, Any]]) -> set[str]:
             out.add(SEGMENTS)
         if parts[0] in ("settings", "environment"):
             out.add(SETTINGS)
+        if parts[0] == "segments" and len(parts) == 2 and parts[1].startswith("experiment-"):
+            out.add(f"{EXPERIMENT}{parts[1][11:-8]}")  # experiment-<id>-rollout
+        if parts[0] == "experiments" and len(parts) > 1:
+            out.add(f"{EXPERIMENT}{parts[1]}")
+            if len(parts) > 3 and parts[2] == "metrics":
+                out.add(f"{METRIC}{parts[3]}")
     return out
 
 

@@ -77,6 +77,10 @@ def diff(old: dict[str, Any] | None, new: dict[str, Any]) -> list[dict[str, Any]
     """A flat, human-readable list of changes between two normalized states."""
     if old is None:
         return [{"op": "baseline", "path": "", "after": len(new.get("flags", {}))}]
+    if "experiments" in new and "experiments" not in old:
+        # The first snapshot that can see experiments records them as a baseline: they
+        # were there before (or experimentation was just switched on), not just made.
+        old = {**old, "experiments": new["experiments"]}
     changes: list[dict[str, Any]] = []
     _walk(old, new, "", changes)
     return changes
