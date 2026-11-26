@@ -154,3 +154,20 @@ def test_conditions_a_receipt_cannot_evaluate_are_refused(shop):
     r = _verify(shop, receipt(shop.ledger, "Development", FLAG, "user-1", _at(shop)))
     assert not r["complete"] and r["served"][-1]["served"] is None
     assert any("$.flags.x.enabled" in p for p in r["problems"])
+
+
+def test_vectors_are_current(tmp_path):
+    """tests/vectors/receipt.json holds the TypeScript verifier to these verdicts: it
+    must match what this code generates (run scripts/gen_vectors.py after a change)."""
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    sys.path.insert(0, str(root / "scripts"))
+    try:
+        from gen_vectors import deterministic_signer
+        from gen_vectors_receipt import receipt_vectors
+    finally:
+        sys.path.pop(0)
+    fresh = json.loads(json.dumps(receipt_vectors(deterministic_signer(), tmp_path)))
+    assert fresh == json.loads((root / "tests" / "vectors" / "receipt.json").read_text())

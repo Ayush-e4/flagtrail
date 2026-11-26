@@ -57,6 +57,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         exp = experiment_vectors(signer, Path(tmp))
     (OUT / "experiment.json").write_text(json.dumps(exp, indent=2, ensure_ascii=False) + "\n")
+    from gen_vectors_receipt import receipt_vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        rec = receipt_vectors(signer, Path(tmp))
+    (OUT / "receipt.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
     print(f"wrote vectors to {OUT}")
 
 

@@ -66,6 +66,16 @@ export {
   type ExperimentResult,
   type Served,
 } from "./experiment.js";
+export {
+  RECEIPT_FORMAT,
+  verifyReceipt,
+  type ReceiptExpectation,
+  type ReceiptIdentity,
+  type ReceiptResult,
+  type ServedPoint,
+} from "./receipt.js";
+export { evaluate as evaluateFlag, hashedPercentage, type Context as EvaluationContext, type FlagResult } from "./engine.js";
+export { vrfVerify } from "./vrf.js";
 export { witnessCheckpoint, type WitnessCode, type WitnessInput, type WitnessResult } from "./witness.js";
 export { decodeBase64, decodeHex, encodeBase64, encodeHex } from "./encoding.js";
 export { CanonicalizationError, FlagtrailError, NoteError, ProofError, type ErrorCode } from "./errors.js";
