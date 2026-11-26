@@ -50,13 +50,28 @@ def project_wide(s: str) -> bool:
     return s.startswith(EXPERIMENT)
 
 
-def _explained(path: str, scopes: set[str]) -> bool:
+def logical(path: str) -> str:
+    """Where an evaluation key lives in the state it belongs to: ``eval.flags.F.key`` is
+    part of flag F, ``eval.segments.S.overrides.F`` of F's override for segment S."""
     parts = path.split(".")
+    if parts[0] != "eval" or len(parts) < 2:
+        return path
+    if parts[1] == "flags":
+        return ".".join(["flags", *parts[2:]])
+    if parts[1] == "segments" and len(parts) >= 5 and parts[3] == "overrides":
+        return ".".join(["flags", parts[4], "segment_overrides", parts[2], *parts[5:]])
+    if parts[1] == "segments":
+        return ".".join(["segments", *parts[2:]])
+    return ".".join(["settings", *parts[1:]])
+
+
+def _explained(path: str, scopes: set[str]) -> bool:
+    parts = logical(path).split(".")
     if SEGMENTS in scopes and (parts[0] == "segments" or "segment_overrides" in parts):
         return True
     if SETTINGS in scopes and parts[0] in ("settings", "environment"):
         return True
-    if len(parts) == 2 and parts[0] == "segments" and parts[1].startswith("experiment-") \
+    if len(parts) >= 2 and parts[0] == "segments" and parts[1].startswith("experiment-") \
             and parts[1].endswith("-rollout") and f"{EXPERIMENT}{parts[1][11:-8]}" in scopes:
         return True  # Flagsmith names an experiment's rollout segment experiment-<id>-rollout
     if len(parts) >= 2 and parts[0] == "experiments":

@@ -20,7 +20,7 @@ from typing import Any
 from .alerts import Alert
 from .flagsmith.client import Environment
 from .flagsmith.reconcile import Discrepancy, compare, history_digest
-from .flagsmith.scope import EXPERIMENT, METRIC, SEGMENTS, SETTINGS, project_wide, scope, unexplained
+from .flagsmith.scope import EXPERIMENT, METRIC, SEGMENTS, SETTINGS, logical, project_wide, scope, unexplained
 
 log = logging.getLogger("flagtrail.reconcile")
 BASELINE = "flagsmith.audit_baseline"
@@ -54,14 +54,14 @@ class Corroborator:
 def candidate_scopes(changes: list[dict[str, Any]]) -> set[str]:
     out: set[str] = set()
     for c in changes:
-        parts = str(c.get("path", "")).split(".")
+        parts = logical(str(c.get("path", ""))).split(".")
         if parts[0] == "flags" and len(parts) > 1:
             out.add(parts[1])
         if parts[0] == "segments" or "segment_overrides" in parts:
             out.add(SEGMENTS)
         if parts[0] in ("settings", "environment"):
             out.add(SETTINGS)
-        if parts[0] == "segments" and len(parts) == 2 and parts[1].startswith("experiment-"):
+        if parts[0] == "segments" and len(parts) >= 2 and parts[1].startswith("experiment-"):
             out.add(f"{EXPERIMENT}{parts[1][11:-8]}")  # experiment-<id>-rollout
         if parts[0] == "experiments" and len(parts) > 1:
             out.add(f"{EXPERIMENT}{parts[1]}")

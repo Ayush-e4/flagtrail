@@ -34,6 +34,7 @@ def test_rfc_vectors(sk: str, pk: str, alpha: str, pi: str, beta: str) -> None:
     assert vrf.public_key(sk_b).hex() == pk
     assert vrf.prove(sk_b, a).hex() == pi
     assert vrf.proof_to_hash(bytes.fromhex(pi)).hex() == beta
+    assert vrf.output(sk_b, a).hex() == beta
     assert vrf.verify(pk_b, bytes.fromhex(pi), a) == bytes.fromhex(beta)
 
 

@@ -18,7 +18,10 @@ classifiers = [
   "Topic :: Security :: Cryptography",
   "Topic :: System :: Logging",
 ]
-dependencies = ["cryptography>=42"]
+dependencies = [
+    "cryptography>=42",
+    "flagsmith-flag-engine>=11.1.2,<12",
+]
 
 [project.optional-dependencies]
 server = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
@@ -30,7 +33,15 @@ all = ["flagtrail[server,postgres,mcp]"]
 flagtrail = "flagtrail.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "hypothesis>=6.100", "httpx>=0.27", "ruff>=0.6", "mypy>=1.10", "flagtrail[all]"]
+dev = [
+    "pytest>=8",
+    "hypothesis>=6.100",
+    "httpx>=0.27",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "flagtrail[all]",
+    "flagsmith>=6.7.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/flagtrail"]

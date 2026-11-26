@@ -35,6 +35,33 @@ def _flag(fs: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _ordered(fs: dict[str, Any]) -> list[dict[str, Any]]:
+    """Variants in the order Flagsmith allocates them (by id), which decides who gets what."""
+    mvs = sorted(fs.get("multivariate_feature_state_values") or [],
+                 key=lambda mv: str(mv.get("id") or mv.get("mv_fs_value_uuid")).zfill(40))
+    return [{"value": (mv.get("multivariate_feature_option") or {}).get("value"),
+             "weight": mv.get("percentage_allocation")} for mv in mvs]
+
+
+def _key(fs: dict[str, Any]) -> dict[str, Any]:
+    """What Flagsmith hashes an identity with to pick a variant: the state's seed."""
+    out: dict[str, Any] = {"key": str(fs.get("django_id") or fs.get("featurestate_uuid"))}
+    if fs.get("multivariate_feature_state_values"):
+        out["variants"] = _ordered(fs)
+    return out
+
+
+def keys(doc: dict[str, Any]) -> dict[str, Any]:
+    """Everything beyond the served state needed to work out what one identity gets:
+    hashing seeds, variant order, segment ids, and the key identities are hashed with."""
+    flags = {fs["feature"]["name"]: _key(fs) for fs in doc.get("feature_states") or []}
+    segments: dict[str, Any] = {}
+    for seg in (doc.get("project") or {}).get("segments") or []:
+        overrides = {fs["feature"]["name"]: _key(fs) for fs in seg.get("feature_states") or []}
+        segments[seg["name"]] = {"key": str(seg.get("id")), "overrides": overrides}
+    return {"env_key": doc.get("api_key"), "flags": flags, "segments": segments}
+
+
 def normalize(doc: dict[str, Any]) -> dict[str, Any]:
     flags: dict[str, Any] = {}
     for fs in doc.get("feature_states") or []:
@@ -62,6 +89,7 @@ def normalize(doc: dict[str, Any]) -> dict[str, Any]:
         "environment": {"id": doc.get("id"), "name": doc.get("name")},
         "flags": flags,
         "segments": segments,
+        "eval": keys(doc),
         "settings": {k: doc.get(k) for k in (
             "allow_client_traits", "hide_disabled_flags", "hide_sensitive_data",
             "use_identity_composite_key_for_hashing", "use_identity_overrides_in_local_eval",
@@ -77,6 +105,10 @@ def diff(old: dict[str, Any] | None, new: dict[str, Any]) -> list[dict[str, Any]
     """A flat, human-readable list of changes between two normalized states."""
     if old is None:
         return [{"op": "baseline", "path": "", "after": len(new.get("flags", {}))}]
+    if "eval" in new and ("eval" not in old or old["eval"].get("index_key")
+                          != new["eval"].get("index_key")):
+        # Keys first recorded, or the index re-keyed: the same identities, hashed afresh.
+        old = {**old, "eval": new.get("eval")}
     if "experiments" in new and "experiments" not in old:
         # The first snapshot that can see experiments records them as a baseline: they
         # were there before (or experimentation was just switched on), not just made.

@@ -21,7 +21,7 @@ from typing import Any
 
 from .alerts import Alert, Alerter
 from .explain import Report, Suspect, expectation, explained_by
-from .flagsmith import experiments, webhooks
+from .flagsmith import experiments, identities, webhooks
 from .flagsmith import snapshot as snap
 from .flagsmith.client import Environment, FlagsmithClient
 from .flagsmith.scope import project_wide, scope
@@ -64,6 +64,7 @@ class Recorder:
         self.claims: list[Suspect] = []
         self.audit_ids: dict[int, dict[str, Any]] = {}
         self.wake = threading.Event()
+        self.index_key = identities.secret(ledger.signer) if ledger.signer else None
         self._load()
 
     def _load(self) -> None:
@@ -163,6 +164,8 @@ class Recorder:
         found = experiments.fetch(self.client, env.api_key)  # first: then "running" means the
         state = experiments.merge(  # document below was read after the experiment started
             snap.normalize(self.client.environment_document(env.api_key)), found)
+        if self.index_key:  # who has an override, in a form only receipts can open
+            state = identities.index(state, self.index_key, env.id)
         h = snap.state_hash(state)
         with self.lock:
             last = self.states.get(env.id)

@@ -131,6 +131,12 @@ def prove(sk: bytes, alpha: bytes) -> bytes:
     return _encode(gamma) + c.to_bytes(C_LEN, "little") + s.to_bytes(32, "little")
 
 
+def output(sk: bytes, alpha: bytes) -> bytes:
+    """beta = VRF(sk, alpha) without building the proof (what prove's proof hashes to)."""
+    x = _scalar(sk)
+    return _beta(_mul(x, _to_curve(_encode(_mul(x, B)), alpha)))
+
+
 def proof_to_hash(pi: bytes) -> bytes:
     """beta from a proof (without checking it: use verify for that)."""
     gamma = _decode(pi[:PT_LEN]) if len(pi) == PT_LEN + C_LEN + 32 else None
