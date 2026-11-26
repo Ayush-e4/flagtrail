@@ -1,3 +1,195 @@
 # flagtrail
 
-Tamper-evident, verifiable audit trail for self-hosted Flagsmith.
+**A tamper-evident audit trail for self-hosted Flagsmith.** flagtrail records
+two things:
+
+- every flag change Flagsmith reports;
+- what every environment actually serves.
+
+Both go into an append-only Merkle log with signed checkpoints. When the two
+disagree, or when someone edits history, flagtrail raises an alert. Anyone
+holding the public key can verify the record offline.
+
+```
+$ flagtrail verify
+trail   flagtrail.example.com/prod
+entries 412  sealed 412  checkpoints checked 87
+sources database, dir:/anchor, git:git@github.com:acme/flag-anchors.git
+✓ VERIFIED: history is intact
+```
+
+## Why
+
+A self-hosted Flagsmith keeps flags and its audit log in ordinary Postgres
+tables. Anyone with database access can cause trouble without a trace:
+
+- A DBA, a leaked credential or a compromised host can flip a production flag
+  in SQL. Flagsmith records nothing and sends no webhook.
+- The same people can edit or delete audit rows afterwards.
+- Anyone who can read the database also has the webhook secret, because
+  Flagsmith stores it in plaintext. They can sign a webhook that makes a
+  forged change look routine.
+- After a direct database edit, Flagsmith's history table is out of sync, so
+  the next genuine change through the API that reverts the value produces no
+  audit record either.
+
+flagtrail watches Flagsmith from outside. It never trusts any single source,
+and it makes its own history impossible to rewrite quietly.
+
+## What it catches
+
+| Someone… | flagtrail says |
+|---|---|
+| flips a flag directly in the database | `SILENT_CHANGE`: the served state changed and nobody reported it |
+| flips it and flips it back between polls | `HIDDEN_WRITE` (strict mode): rows were written with no audit record |
+| edits, deletes or back-dates Flagsmith audit rows | `FLAGSMITH_AUDIT_EDITED` / `_DELETED` / `_HISTORY_CHANGED`, and the original is kept |
+| covers a database edit with a forged, correctly signed webhook | `UNCORROBORATED_CHANGE`: Flagsmith's audit table doesn't back the claim |
+| replays an old webhook | ignored as a duplicate, or `STALE_WEBHOOK` |
+| edits, deletes, reorders or rewrites flagtrail's own records | `TRAIL_TAMPERED` (`ENTRY_MODIFIED`, `HISTORY_REWRITTEN`, …), and signing stops until the problem is resolved |
+| restores an old backup of the trail, or swaps the signing key | `LOG_ROLLED_BACK`, or refuses to start |
+
+Every row above is exercised against a real Flagsmith in
+[`tests/e2e`](tests/e2e/test_stack.py). [SECURITY.md](SECURITY.md) has the
+full threat model and the known limits.
+
+## Try it in two minutes
+
+```sh
+git clone https://github.com/Ayush-e4/flagtrail && cd flagtrail
+docker compose up -d --build --wait     # Flagsmith 2.294.0 + flagtrail, fully wired
+docker compose logs flagtrail-setup     # logins and the API token
+```
+
+Flagsmith runs on <http://localhost:8000> and flagtrail on
+<http://localhost:8080>. Change a flag in the Flagsmith UI and it shows up in
+the trail with no alert. Now be the rogue DBA:
+
+```sh
+docker compose exec postgres psql -U postgres -d flagsmith \
+  -c "UPDATE features_featurestate SET enabled = NOT enabled WHERE id = 1"
+docker compose exec flagtrail flagtrail log --kind flagtrail.alert -n 3
+# #14  2026-11-26T08:33:58  ALERT  Silent change in Demo Shop / Development
+# #15  2026-11-26T08:33:58  ALERT  Flagsmith data was written without an audit record
+docker compose exec flagtrail flagtrail attack            # the attack gallery, run on a copy
+docker compose exec flagtrail flagtrail attack rewrite
+# ✗ HISTORY_REWRITTEN [entries 6..9]: entries 6..9 no longer match the history signed at size 10
+```
+
+## How it uses Flagsmith
+
+flagtrail runs beside Flagsmith and only ever reads from it:
+
+- **Webhooks.** `flagtrail connect` registers an organisation webhook
+  (`AUDIT_LOG_CREATED`) and a webhook per environment (`FLAG_UPDATED`,
+  `NEW_VERSION_PUBLISHED`), all HMAC-verified. They say who changed what.
+- **The Admin API.** Each environment's document is fetched every few
+  seconds: the exact flags, values, segment overrides and settings it serves.
+  Snapshots record what actually changed, as diffs.
+- **A read-only Postgres role** (optional, recommended). It cross-checks every
+  webhook against `audit_auditlog` and catches edits to audit rows. Strict
+  mode also fingerprints row versions of the flag tables. See
+  [`deploy/demo/grants.sql`](deploy/demo/grants.sql).
+
+Every webhook, audit record and snapshot becomes an entry in the log:
+
+```
+Flagsmith ──webhooks──▶ recorder ──▶ entries (RFC 8785 JSON)
+    │      ──API docs──▶    │            │
+    └─ read-only SQL ──▶ reconcile       ▼
+                            │      Merkle tree (RFC 9162)
+                       alerts ◀─┐        │
+                (Slack, webhook)│        ▼
+                                └── signed checkpoints (C2SP, Ed25519) ──▶ anchors
+                                         (dir / object-lock mount / git / webhook witness)
+```
+
+The format is specified in [docs/SPEC.md](docs/SPEC.md). Python and
+TypeScript agree on it byte for byte, checked by shared test vectors.
+
+## Deploying it for real
+
+[`deploy/sidecar.compose.yaml`](deploy/sidecar.compose.yaml) runs flagtrail
+next to an existing Flagsmith with:
+
+- secrets read from files;
+- a read-only root filesystem;
+- no Linux capabilities;
+- the signing key kept off the trail's volume.
+
+The short version:
+
+1. Run `flagtrail init --origin flagtrail.example.com/prod` once. It creates
+   the trail and the signing key, and prints the public key.
+2. Pin `FLAGTRAIL_ORIGIN` and `FLAGTRAIL_TRUSTED_KEYS` everywhere you verify.
+3. Add an anchor that the host owner can't rewrite: a pushed git repository,
+   an object-locked bucket mount, or a webhook witness.
+4. Run `flagtrail connect`, then `flagtrail serve`.
+5. Auditors run `flagtrail verify` from their own machines or from CI.
+
+Startup checks log every weak spot in the deployment, such as a key next to
+the data, no external anchor, or no API token. `/api/status` reports them too.
+Read the [deployment checklist](SECURITY.md#deployment-checklist) first.
+
+All settings are `FLAGTRAIL_*` environment variables. Any secret can be read
+from a file instead, by adding `_FILE` to its name, for example
+`FLAGTRAIL_FLAGSMITH_TOKEN_FILE`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `flagtrail serve` | Recorder, webhook receiver, API, metrics |
+| `flagtrail init` / `connect` | Create a trail and key / register Flagsmith webhooks |
+| `flagtrail verify [--witness F] [--anchor-git URL]` | Audit the whole trail; exit 1 if tampered |
+| `flagtrail log` / `show` / `history <flag>` | Read the trail |
+| `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
+| `flagtrail prove <seq>` / `check <file>` | Write / check a proof that one entry is in the signed log |
+| `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
+| `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
+| `flagtrail mcp` | MCP server for AI agents |
+
+## Proofs anyone can check
+
+Proofs are plain JSON files. Python checks them with `flagtrail check
+proof.json`. Anywhere else, use the dependency-light
+[JS verifier](js/README.md), which runs in Node.js or the browser:
+
+```sh
+npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flagtrail.example.com/prod
+```
+
+## For AI agents
+
+`flagtrail mcp` is a read-only MCP server with seven tools:
+
+- `trail_status`
+- `list_alerts`
+- `recent_changes`
+- `flag_history`
+- `state_at`
+- `get_entry`
+- `verify_entry`
+
+`verify_entry` checks proofs locally against the keys you pin. An agent never
+has to take the server's word for anything.
+[`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches
+an agent to investigate incidents with it. It answers questions like "who
+changed this flag?" and "what was production serving at 02:14?", triages each
+alert, and handles evidence.
+
+## Development
+
+```sh
+uv sync
+uv run pytest                       # unit and property tests
+uv run ruff check src tests && uv run mypy
+cd js && npm ci && npm test          # TypeScript verifier
+
+docker compose up -d --build --wait  # end to end against a real Flagsmith
+E2E_STACK=1 uv run pytest tests/e2e -v
+docker compose down -v               # the last e2e test tampers with the trail
+```
+
+## License
+
+MIT
