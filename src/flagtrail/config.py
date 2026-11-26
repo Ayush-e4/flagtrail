@@ -6,9 +6,21 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+# Secrets can also come from a file (Docker/Kubernetes secrets): FLAGTRAIL_<NAME>_FILE.
+SECRET_NAMES = frozenset({"SIGNING_KEY", "FLAGSMITH_TOKEN", "FLAGSMITH_DATABASE_URL", "WEBHOOK_SECRET",
+                          "API_TOKEN", "WEBHOOK_ANCHOR", "SLACK_WEBHOOK", "ALERT_WEBHOOK",
+                          "TRUSTED_KEYS"})
+
 
 def _env(name: str, default: str | None = None) -> str | None:
     value = os.environ.get(f"FLAGTRAIL_{name}")
+    if value in (None, "") and name in SECRET_NAMES:
+        path = os.environ.get(f"FLAGTRAIL_{name}_FILE")
+        if path:
+            try:
+                value = Path(path).read_text(encoding="utf-8").strip()
+            except OSError as exc:  # a missing secret must never mean "no secret"
+                raise ValueError(f"FLAGTRAIL_{name}_FILE: cannot read {path}: {exc}") from None
     return value if value not in (None, "") else default
 
 

@@ -110,6 +110,11 @@ plan around them.
   and reconciliation records the missed audit record.
 - **Audit retention.** A legitimate job that deletes old Flagsmith audit
   records triggers `FLAGSMITH_AUDIT_HISTORY_CHANGED`.
+- **Unaudited Flagsmith actions.** Some legitimate admin actions write flag
+  tables without creating an audit record. For example, switching an
+  environment to feature versioning (v2) does this. In strict mode such an
+  action raises `HIDDEN_WRITE`, which is accurate because nothing attributes the
+  write. Make such switches before starting flagtrail, or expect one alert.
 - **Denial of service** against the webhook receiver is left to your proxy.
   Unsigned requests are rejected cheaply, and every body is size-capped.
 

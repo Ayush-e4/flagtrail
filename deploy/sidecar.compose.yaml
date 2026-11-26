@@ -1,0 +1,60 @@
+# flagtrail next to an existing self-hosted Flagsmith (production shape).
+#
+# 0. mkdir -m 700 secrets anchor && touch secrets/trusted-keys
+#    On Linux the container runs as uid 10001: sudo chown -R 10001:10001 secrets anchor
+# 1. Put each secret in its own file under ./secrets (chmod 600):
+#      flagsmith-token   Flagsmith Admin API token (organisation admin)
+#      webhook-secret    any long random string; `connect` gives it to Flagsmith
+#      api-token         protects flagtrail's API: python -c 'import secrets; print(secrets.token_urlsafe(32))'
+#      database-url      postgresql://flagtrail_ro:...@db:5432/flagsmith (read-only, deploy/demo/grants.sql)
+# 2. Create the trail once; the signing key is written to ./secrets, not the data volume:
+#      docker compose -f deploy/sidecar.compose.yaml run --rm flagtrail init --origin flagtrail.example.com/prod
+#    and copy the printed FLAGTRAIL_TRUSTED_KEYS into ./secrets/trusted-keys (and give it to auditors).
+# 3. Register webhooks (Flagsmith must be able to reach FLAGTRAIL_PUBLIC_URL; it needs a dotted
+#    hostname, and private addresses must be listed in Flagsmith's SSRF_ALLOWED_HOSTS):
+#      docker compose -f deploy/sidecar.compose.yaml run --rm flagtrail connect
+# 4. docker compose -f deploy/sidecar.compose.yaml up -d
+#
+# Mount ANCHOR at storage the host owner can't rewrite (an object-locked bucket via a FUSE mount,
+# for example), or add FLAGTRAIL_GIT_ANCHOR / FLAGTRAIL_WEBHOOK_ANCHOR. See SECURITY.md.
+name: flagtrail
+
+secrets:
+  flagsmith-token: {file: ./secrets/flagsmith-token}
+  webhook-secret: {file: ./secrets/webhook-secret}
+  api-token: {file: ./secrets/api-token}
+  database-url: {file: ./secrets/database-url}
+  trusted-keys: {file: ./secrets/trusted-keys}
+
+volumes:
+  flagtrail-data: {}
+
+services:
+  flagtrail:
+    image: ${FLAGTRAIL_IMAGE:-flagtrail:local}
+    build: ..
+    environment:
+      FLAGTRAIL_ORIGIN: ${FLAGTRAIL_ORIGIN:?set FLAGTRAIL_ORIGIN, e.g. flagtrail.example.com/prod}
+      FLAGTRAIL_FLAGSMITH_URL: ${FLAGTRAIL_FLAGSMITH_URL:?set FLAGTRAIL_FLAGSMITH_URL}
+      FLAGTRAIL_PUBLIC_URL: ${FLAGTRAIL_PUBLIC_URL:?set FLAGTRAIL_PUBLIC_URL (how Flagsmith reaches flagtrail)}
+      FLAGTRAIL_FLAGSMITH_TOKEN_FILE: /run/secrets/flagsmith-token
+      FLAGTRAIL_WEBHOOK_SECRET_FILE: /run/secrets/webhook-secret
+      FLAGTRAIL_API_TOKEN_FILE: /run/secrets/api-token
+      FLAGTRAIL_FLAGSMITH_DATABASE_URL_FILE: /run/secrets/database-url
+      FLAGTRAIL_TRUSTED_KEYS_FILE: /run/secrets/trusted-keys
+      FLAGTRAIL_KEY_FILE: /keys/signing.key
+      FLAGTRAIL_ANCHOR_DIRS: /anchor
+      FLAGTRAIL_ROW_WATCH: ${FLAGTRAIL_ROW_WATCH:-1}
+      FLAGTRAIL_SLACK_WEBHOOK: ${FLAGTRAIL_SLACK_WEBHOOK:-}
+      FLAGTRAIL_ALERT_WEBHOOK: ${FLAGTRAIL_ALERT_WEBHOOK:-}
+    secrets: [flagsmith-token, webhook-secret, api-token, database-url, trusted-keys]
+    volumes:
+      - flagtrail-data:/data
+      - ./secrets:/keys           # holds signing.key; read-only once the trail exists is fine
+      - ${ANCHOR:-./anchor}:/anchor
+    ports: ["${FLAGTRAIL_BIND:-127.0.0.1}:${FLAGTRAIL_PORT:-8080}:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

@@ -105,10 +105,11 @@ def create_app(rt: Runtime, *, start_watcher: bool = True) -> FastAPI:
         return note
 
     add_api_routes(app, rt, [Depends(auth)])
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    if (STATIC / "index.html").is_file():  # the dashboard is optional: the API works without it
+        app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-    @app.get("/", include_in_schema=False)
-    def index() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+        @app.get("/", include_in_schema=False)
+        def index() -> FileResponse:
+            return FileResponse(STATIC / "index.html")
 
     return app

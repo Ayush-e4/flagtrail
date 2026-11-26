@@ -1,0 +1,114 @@
+# A complete demo: self-hosted Flagsmith with flagtrail watching it.
+#
+#   docker compose up -d --wait        # then: docker compose logs flagtrail-setup
+#
+# Flagsmith on http://localhost:8000, flagtrail on http://localhost:8080.
+# Change the ports with FLAGSMITH_PORT / FLAGTRAIL_PORT. Demo credentials only:
+# for production, see deploy/sidecar.compose.yaml and SECURITY.md.
+name: flagtrail-demo
+
+x-flagsmith-env: &flagsmith-env
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-flagtrail-demo}@postgres:5432/flagsmith
+  DJANGO_ALLOWED_HOSTS: "*"
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-demo-only-change-me}
+  ENVIRONMENT: production
+  TASK_RUN_METHOD: TASK_PROCESSOR
+  FLAGSMITH_DOMAIN: localhost:${FLAGSMITH_PORT:-8000}
+  SSRF_ALLOWED_HOSTS: flagtrail.internal  # lets Flagsmith deliver webhooks to flagtrail
+
+x-flagtrail-env: &flagtrail-env
+  FLAGTRAIL_FLAGSMITH_URL: http://flagsmith:8000
+  FLAGTRAIL_FLAGSMITH_TOKEN_FILE: /secrets/flagsmith-token
+  FLAGTRAIL_WEBHOOK_SECRET_FILE: /secrets/webhook-secret
+  FLAGTRAIL_KEY_FILE: /secrets/signing.key
+  FLAGTRAIL_ANCHOR_DIRS: /anchor
+
+volumes:
+  postgres: {}
+  flagtrail-data: {}     # the trail itself
+  flagtrail-secrets: {}  # signing key and tokens, kept off the trail's volume
+  flagtrail-anchor: {}   # checkpoints; in production, a mount the host owner can't rewrite
+
+services:
+  postgres:
+    image: postgres:15.5-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flagtrail-demo}
+      POSTGRES_DB: flagsmith
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -d flagsmith -U postgres]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  flagsmith-migrate:
+    image: flagsmith/flagsmith:${FLAGSMITH_VERSION:-2.294.0}
+    command: [migrate]
+    environment: *flagsmith-env
+    depends_on: {postgres: {condition: service_healthy}}
+
+  flagsmith:
+    image: flagsmith/flagsmith:${FLAGSMITH_VERSION:-2.294.0}
+    command: [serve]
+    environment: *flagsmith-env
+    ports: ["127.0.0.1:${FLAGSMITH_PORT:-8000}:8000"]
+    depends_on: {flagsmith-migrate: {condition: service_completed_successfully}}
+
+  flagsmith-tasks:
+    image: flagsmith/flagsmith:${FLAGSMITH_VERSION:-2.294.0}
+    command: [run-task-processor]
+    environment: *flagsmith-env
+    depends_on: {flagsmith-migrate: {condition: service_completed_successfully}}
+
+  # Read-only Postgres role for flagtrail (deploy/demo/grants.sql).
+  flagsmith-grants:
+    image: postgres:15.5-alpine
+    command: >-
+      psql -h postgres -U postgres -d flagsmith
+      -v ro_password=${FLAGTRAIL_RO_PASSWORD:-flagtrail-ro-demo} -f /grants.sql
+    environment: {PGPASSWORD: "${POSTGRES_PASSWORD:-flagtrail-demo}"}
+    volumes: [./deploy/demo/grants.sql:/grants.sql:ro]
+    depends_on: {flagsmith-migrate: {condition: service_completed_successfully}}
+
+  flagtrail-setup:
+    build: .
+    image: flagtrail:local
+    entrypoint: [python, /demo/setup.py]
+    environment:
+      <<: *flagtrail-env
+      FLAGSMITH_PORT: ${FLAGSMITH_PORT:-8000}
+      FLAGTRAIL_PORT: ${FLAGTRAIL_PORT:-8080}
+    volumes:
+      - ./deploy/demo:/demo:ro
+      - flagtrail-data:/data
+      - flagtrail-secrets:/secrets
+      - flagtrail-anchor:/anchor
+    depends_on:
+      flagsmith: {condition: service_healthy}
+      flagsmith-grants: {condition: service_completed_successfully}
+
+  flagtrail:
+    image: flagtrail:local
+    environment:
+      <<: *flagtrail-env
+      FLAGTRAIL_ORIGIN: demo.flagtrail.local/flagsmith
+      FLAGTRAIL_TRUSTED_KEYS_FILE: /secrets/trusted-keys
+      FLAGTRAIL_API_TOKEN_FILE: /secrets/api-token
+      FLAGTRAIL_FLAGSMITH_DATABASE_URL: >-
+        postgresql://flagtrail_ro:${FLAGTRAIL_RO_PASSWORD:-flagtrail-ro-demo}@postgres:5432/flagsmith
+      FLAGTRAIL_PUBLIC_URL: http://localhost:${FLAGTRAIL_PORT:-8080}
+      FLAGTRAIL_ROW_WATCH: "1"
+      FLAGTRAIL_DEMO: "1"  # enables the attack gallery
+      FLAGTRAIL_POLL_SECONDS: ${FLAGTRAIL_POLL_SECONDS:-5}
+      FLAGTRAIL_VERIFY_SECONDS: ${FLAGTRAIL_VERIFY_SECONDS:-10}
+    ports: ["127.0.0.1:${FLAGTRAIL_PORT:-8080}:8080"]
+    networks:
+      default:
+        aliases: [flagtrail.internal]  # Flagsmith only accepts webhook hosts with a dot
+    volumes:
+      - flagtrail-data:/data
+      - flagtrail-secrets:/secrets:ro
+      - flagtrail-anchor:/anchor
+    depends_on: {flagtrail-setup: {condition: service_completed_successfully}}
+    restart: unless-stopped
