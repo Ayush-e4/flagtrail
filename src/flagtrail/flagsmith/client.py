@@ -13,6 +13,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from .. import http
+from ..sanitize import oneline
+
+MAX_PAGES = 1000  # a hostile server must not keep us paging forever
 
 
 class FlagsmithError(RuntimeError):
@@ -40,32 +43,46 @@ class FlagsmithClient:
         return f"FlagsmithClient({self.base_url!r})"
 
     def _request(self, method: str, path: str, body: Any = None) -> Any:
-        url = path if path.startswith("http") else f"{self.base_url}/{path.lstrip('/')}"
+        url = path if path.startswith(("http://", "https://")) else \
+            f"{self.base_url}/{path.lstrip('/')}"
         data = json.dumps(body).encode() if body is not None else None
-        if not url.startswith(self.base_url.split("/api/v1")[0]):
-            raise FlagsmithError("refusing to follow a link to another host")
+        if not http.same_origin(url, self.base_url):  # the token must never leave Flagsmith
+            raise FlagsmithError(f"refusing to send the token to {http.redact(url)}")
         auth = self._token if self._token.startswith("Api-Key ") else f"Token {self._token}"
         headers = {"Authorization": auth, "Accept": "application/json",
                    "Content-Type": "application/json"}
         try:
             raw = http.request(url, method=method, body=data, headers=headers, timeout=self.timeout)
         except urllib.error.HTTPError as exc:
-            detail = exc.read()[:300].decode(errors="replace")
-            raise FlagsmithError(f"{method} {path}: HTTP {exc.code} {detail}") from exc
-        except urllib.error.URLError as exc:
-            raise FlagsmithError(f"{method} {path}: {exc.reason}") from exc
-        return json.loads(raw) if raw else None
+            if 300 <= exc.code < 400:
+                raise FlagsmithError(f"{method} {http.redact(url)}: refusing a redirect") from exc
+            detail = oneline(exc.read(300).decode(errors="replace"), 300)
+            raise FlagsmithError(f"{method} {http.redact(url)}: HTTP {exc.code} {detail}") from exc
+        except (urllib.error.URLError, ValueError, OSError) as exc:
+            raise FlagsmithError(f"{method} {http.redact(url)}: {exc}") from exc
+        try:
+            return json.loads(raw) if raw else None
+        except (ValueError, RecursionError) as exc:
+            raise FlagsmithError(f"{method} {http.redact(url)}: response is not JSON") from exc
 
     def _paged(self, path: str) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         page: Any = self._request("GET", path)
-        while True:
+        seen: set[str] = set()
+        for _ in range(MAX_PAGES):
             if isinstance(page, list):
-                return out + page
-            out.extend(page.get("results", []))
-            if not page.get("next"):
+                return out + [x for x in page if isinstance(x, dict)]
+            if not isinstance(page, dict):
+                raise FlagsmithError(f"GET {path}: unexpected response")
+            out.extend(x for x in page.get("results") or [] if isinstance(x, dict))
+            nxt = page.get("next")
+            if not nxt:
                 return out
-            page = self._request("GET", page["next"])
+            if not isinstance(nxt, str) or nxt in seen:
+                raise FlagsmithError(f"GET {path}: pagination loops")
+            seen.add(nxt)
+            page = self._request("GET", nxt)
+        raise FlagsmithError(f"GET {path}: more than {MAX_PAGES} pages")
 
     # -- reads ---------------------------------------------------------------
 
@@ -78,9 +95,14 @@ class FlagsmithClient:
     def environments(self) -> list[Environment]:
         envs = []
         for project in self.projects():
-            pid = project["id"]
+            pid, pname = project.get("id"), project.get("name")
+            if not isinstance(pid, int) or not isinstance(pname, str):
+                raise FlagsmithError("unexpected project in Flagsmith's response")
             for e in self._paged(f"environments/?project={pid}"):
-                envs.append(Environment(e["id"], e["name"], e["api_key"], pid, project["name"]))
+                eid, name, key = e.get("id"), e.get("name"), e.get("api_key")
+                if not (isinstance(eid, int) and isinstance(name, str) and isinstance(key, str)):
+                    raise FlagsmithError("unexpected environment in Flagsmith's response")
+                envs.append(Environment(eid, name, key, pid, pname))
         return envs
 
     def environment_document(self, api_key: str) -> dict[str, Any]:

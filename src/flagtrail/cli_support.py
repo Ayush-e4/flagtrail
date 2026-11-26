@@ -11,6 +11,7 @@ from typing import Any
 
 from .config import Config
 from .ledger import DirectoryAnchor, Ledger, SQLiteStore, Verifier
+from .ledger.anchors import AnchorUnavailable, clone_anchor
 from .runtime import build_anchors
 
 
@@ -62,3 +63,26 @@ def _dump(obj: Any, output: str | None) -> None:
         print(f"wrote {output}", file=sys.stderr)
     else:
         print(text)
+
+
+class _Unreachable:
+    """Stands in for an anchor that couldn't be fetched, so the audit reports it."""
+
+    readable = True
+
+    def __init__(self, name: str, error: str) -> None:
+        self.name, self.error = name, error
+
+    def read(self) -> list[Any]:
+        raise AnchorUnavailable(self.error)
+
+
+def git_anchors(urls: list[str], tmp: Path) -> list[Any]:
+    """Clone each git anchor remote; an unreachable one is a critical finding."""
+    out: list[Any] = []
+    for i, url in enumerate(urls):
+        try:
+            out.append(clone_anchor(url, tmp / str(i)))
+        except (AnchorUnavailable, ValueError) as exc:
+            out.append(_Unreachable(f"git-remote:{url}", str(exc)))
+    return out

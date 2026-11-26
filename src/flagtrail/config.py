@@ -46,6 +46,7 @@ class Config:
     row_watch: bool = False           # strict mode: catch unaudited writes (needs DB URL)
     row_watch_seconds: float = 2.0
     demo: bool = False
+    allow_unauthenticated: bool = False  # only behind an authenticating proxy
     host: str = "127.0.0.1"  # the Docker image sets 0.0.0.0 explicitly
     port: int = 8080
 
@@ -76,6 +77,7 @@ class Config:
             row_watch=_env("ROW_WATCH") == "1",
             row_watch_seconds=_float("ROW_WATCH_SECONDS", 2.0),
             demo=_env("DEMO") == "1",
+            allow_unauthenticated=_env("ALLOW_UNAUTHENTICATED") == "1",
             host=_env("HOST", "127.0.0.1") or "127.0.0.1",
             port=int(_env("PORT", "8080") or 8080),
         )

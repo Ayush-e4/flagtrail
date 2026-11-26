@@ -11,7 +11,8 @@ import threading
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from .http import post_json
+from .http import post_json, redact
+from .sanitize import oneline, slack
 
 log = logging.getLogger("flagtrail.alerts")
 
@@ -35,7 +36,8 @@ class Alerter:
         self.timeout = timeout
 
     def send(self, alert: Alert) -> None:
-        log.warning("[%s] %s: %s", alert.severity.upper(), alert.title, alert.detail)
+        log.warning("[%s] %s: %s", alert.severity.upper(), oneline(alert.title, 300),
+                    oneline(alert.detail, 2000))
         # Deliver off-thread: a slow chat API must never stall capture.
         threading.Thread(target=self._deliver, args=(alert,), daemon=True).start()
 
@@ -48,9 +50,9 @@ class Alerter:
     def _slack(self, alert: Alert) -> dict[str, Any]:
         icons = {"critical": ":rotating_light:", "warning": ":warning:"}
         icon = icons.get(alert.severity, ":information_source:")
-        text = f"{icon} *{alert.title}*"
+        text = f"{icon} *{slack(alert.title, 300)}*"
         if alert.detail:
-            text += f"\n{alert.detail}"
+            text += f"\n{slack(alert.detail, 2500)}"
         if self.dashboard_url:
             link = self.dashboard_url.rstrip("/")
             if alert.seq is not None:
@@ -62,4 +64,4 @@ class Alerter:
         try:
             post_json(url, payload, self.timeout)
         except Exception as exc:  # delivery is best effort; the trail has the record
-            log.error("alert delivery to %s failed: %s", url.split("?")[0][:40], exc)
+            log.error("alert delivery to %s failed: %s", redact(url), oneline(exc, 300))

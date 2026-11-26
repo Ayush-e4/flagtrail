@@ -28,6 +28,7 @@ from .flagsmith.client import Environment, FlagsmithClient
 from .flagsmith.scope import scope
 from .ledger import Entry, Ledger
 from .replay import FRESH, UNDATED, ReplayGuard, body_digest, event_time
+from .sanitize import oneline
 
 log = logging.getLogger("flagtrail.recorder")
 
@@ -157,7 +158,8 @@ class Recorder:
             try:
                 entry = self.snapshot(env)
             except Exception as exc:
-                log.error("snapshot of %s/%s failed: %s", env.project_name, env.name, exc)
+                log.error("snapshot of %s/%s failed: %s", oneline(env.project_name, 200),
+                          oneline(env.name, 200), oneline(exc, 500))
                 continue
             if entry:
                 out.append(entry)

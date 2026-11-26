@@ -140,6 +140,31 @@ class GitAnchor(DirectoryAnchor):
             self._git("push", "-q")
 
 
+_GIT_SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+             "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
+             "-c", "protocol.file.allow=always"]
+
+
+def clone_anchor(url: str, dest: str | Path) -> DirectoryAnchor:
+    """Read a git anchor back from its remote, for auditors: what was pushed, not
+    what sits on the host being audited. Only https, ssh and file transports,
+    no hooks, no prompts, and the URL can never be parsed as an option."""
+    if not url or url.startswith("-"):
+        raise ValueError("not a git URL")
+    import os
+
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        subprocess.run(["git", *_GIT_SAFE, "clone", "-q", "--depth", "1", "--", url, str(dest)],
+                       check=True, capture_output=True, text=True, timeout=120, env=env)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        detail = getattr(exc, "stderr", "") or str(exc)
+        raise AnchorUnavailable(f"cannot clone the git anchor: {detail.strip()[:200]}") from exc
+    from ..http import redact
+
+    return DirectoryAnchor(dest, f"git-remote:{redact(url) if '://' in url else url}", create=False)
+
+
 class WitnessFile:
     """A verifier's memory: the newest checkpoint it has already accepted.
 

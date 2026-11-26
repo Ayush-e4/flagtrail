@@ -80,6 +80,14 @@ def flag_webhook(env_id: int, env_name: str, feature: str, enabled: bool) -> dic
         "new_state": state(enabled), "previous_state": state(not enabled)}}
 
 
+@pytest.fixture(autouse=True)
+def _isolated_env(monkeypatch):
+    """Tests never see the developer's own FLAGTRAIL_* settings."""
+    import os
+    for name in [k for k in os.environ if k.startswith("FLAGTRAIL_")]:
+        monkeypatch.delenv(name)
+
+
 @pytest.fixture
 def runtime(tmp_path):
     cfg = Config(data_dir=tmp_path / "data", key_file=tmp_path / "data" / "signing.key",

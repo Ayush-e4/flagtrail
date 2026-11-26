@@ -43,6 +43,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     s.add_argument("--anchor", action="append", default=[],
                    help="anchor directory (repeatable; default: every configured anchor)")
+    s.add_argument("--anchor-git", action="append", default=[], metavar="URL",
+                   help="git anchor remote to clone and check (repeatable): what was pushed, "
+                   "not what the audited host holds")
     s.add_argument("--witness", help="file remembering the last accepted checkpoint; "
                    "keep it on the auditor's side to catch rollbacks")
     s.add_argument("--json", action="store_true", help="print the report as JSON")

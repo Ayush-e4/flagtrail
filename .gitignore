@@ -12,3 +12,9 @@ build/
 *.key
 .env
 .e2e/
+flagtrail-data/
+flagtrail-evidence*.json
+*.checkpoint
+*.witness
+*.pem
+signing.key*

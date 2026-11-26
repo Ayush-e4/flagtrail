@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .. import __version__, posture
+from ..http import redact
 from ..runtime import Runtime
 
 
@@ -25,7 +26,7 @@ def status(rt: Runtime) -> dict[str, Any]:
         "anchors": [{"name": a.name, "error": rt.ledger.anchor_errors.get(a.name)}
                     for a in rt.anchors],
         "environments": envs,
-        "flagsmith": rt.recorder.client.base_url if rt.recorder.client else None,
+        "flagsmith": redact(rt.recorder.client.base_url) if rt.recorder.client else None,
         "reconciliation": rt.watcher.audit_source is not None,
         "sealing_blocked": rt.watcher.sealing_blocked,
         "pending_suspects": len(rt.recorder.suspects),

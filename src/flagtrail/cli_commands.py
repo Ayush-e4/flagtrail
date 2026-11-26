@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 from pathlib import Path
 
 from . import posture, queries
 from .cli_output import print_entry, print_report
-from .cli_support import _anchors, _config, _dump, _ledger, _origin, _trust
+from .cli_support import _anchors, _config, _dump, _ledger, _origin, _trust, git_anchors
 from .config import Config
 from .ledger import (
     ProofError,
@@ -20,6 +21,7 @@ from .ledger import (
     verify_consistency_bundle,
     verify_inclusion_bundle,
 )
+from .sanitize import oneline, term
 
 
 def serve(args: argparse.Namespace) -> int:
@@ -71,10 +73,10 @@ def connect(args: argparse.Namespace) -> int:
     secret = cfg.webhook_secret
     for org in client.organisations():
         result = client.ensure_org_webhook(org["id"], hook, secret)
-        print(f"organisation {org['name']}: audit webhook {result}")
+        print(f"organisation {oneline(org.get('name'))}: audit webhook {result}")
     for env in client.environments():
         result = client.ensure_env_webhook(env.api_key, hook, secret)
-        print(f"{env.project_name} / {env.name}: flag webhook {result}")
+        print(f"{oneline(env.project_name)} / {oneline(env.name)}: flag webhook {result}")
     print(f"done; Flagsmith now reports every change to {hook}")
     return 0
 
@@ -88,7 +90,9 @@ def verify(args: argparse.Namespace) -> int:
     witness = WitnessFile(args.witness) if args.witness else None
     if witness:
         anchors.append(witness)
-    report = audit(store, _trust(cfg, args.key), anchors, origin=_origin(cfg, args))
+    with tempfile.TemporaryDirectory(prefix="flagtrail-anchor-") as tmp:
+        anchors += git_anchors(args.anchor_git, Path(tmp))
+        report = audit(store, _trust(cfg, args.key), anchors, origin=_origin(cfg, args))
     if witness and report.ok and report.sealed_size:
         note = dict(store.checkpoints()).get(report.sealed_size)
         if note:
@@ -147,10 +151,11 @@ def check(args: argparse.Namespace) -> int:
             print(f"✓ the log at size {new} is an untouched extension of the log at size {old}")
         else:
             entry = verify_inclusion_bundle(bundle, *keys)
-            print(f"✓ entry {entry['seq']} ({entry['kind']}, {entry['at']}) is in the signed log")
-            print(json.dumps(entry["data"], indent=2, ensure_ascii=False))
+            what = oneline(f"{entry['seq']} ({entry['kind']}, {entry['at']})", 200)
+            print(f"✓ entry {what} is in the signed log")
+            print(term(json.dumps(entry["data"], indent=2, ensure_ascii=False), 200_000))
     except ProofError as exc:
-        print(f"✗ proof rejected: {exc}")
+        print(f"✗ proof rejected: {oneline(exc)}")
         return 1
     return 0
 

@@ -44,6 +44,7 @@ class Watcher:
         self.row_watch: RowWatch | None = None
         self.last_error: str | None = None
         self.sealing_blocked = False
+        self.failing_anchors: set[str] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last: dict[str, float] = {}
@@ -131,7 +132,19 @@ class Watcher:
         if self.sealing_blocked:
             self.sealing_blocked = False
             log.warning("sealing resumed")
+        self._anchor_alerts()
         return note
+
+    def _anchor_alerts(self) -> None:
+        """Alert once when an anchor starts failing; log when it recovers."""
+        errors = dict(self.ledger.anchor_errors)
+        for name in sorted(set(errors) - self.failing_anchors):
+            self.recorder.raise_alert(Alert(
+                "ANCHOR_PUBLISH_FAILED", "warning", f"Checkpoints are not reaching {name}",
+                f"{errors[name]}. Until it recovers, that copy of the history is falling behind."))
+        for name in sorted(self.failing_anchors - set(errors)):
+            log.warning("anchor %s recovered", name)
+        self.failing_anchors = set(errors)
 
     def verify(self) -> Report:
         try:

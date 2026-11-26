@@ -62,6 +62,7 @@ class Ledger:
             [signer.verifier()] if signer else [])
         self.anchor_errors: dict[str, str] = {}
         self._lock = threading.RLock()
+        self._publish_lock = threading.Lock()
 
         stored = store.get_meta("origin")
         if stored is None:
@@ -134,13 +135,14 @@ class Ledger:
         """
         if self.signer is None:
             raise RuntimeError("ledger was opened without a signing key")
-        with self._lock:
-            latest = self._guard()
-            if latest is not None and latest.size == self.size and not force:
-                return None
-            note = Checkpoint(self.origin, self.size, self.root()).sign(self.signer)
-            self.store.add_checkpoint(self.size, note, utcnow())
-            for anchor in self.anchors:
+        with self._publish_lock:  # one checkpoint at a time, in order
+            with self._lock:  # appends wait only for the guard and the signature
+                latest = self._guard()
+                if latest is not None and latest.size == self.size and not force:
+                    return None
+                note = Checkpoint(self.origin, self.size, self.root()).sign(self.signer)
+                self.store.add_checkpoint(self.size, note, utcnow())
+            for anchor in self.anchors:  # slow anchors (git push, webhooks) don't block capture
                 try:
                     anchor.publish(note)
                     self.anchor_errors.pop(anchor.name, None)

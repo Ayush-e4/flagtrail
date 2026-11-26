@@ -9,6 +9,7 @@ from typing import Any
 
 from .flagsmith.snapshot import describe
 from .ledger import Report
+from .sanitize import oneline, term
 
 _COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
@@ -34,6 +35,10 @@ def dim(t: str) -> str:
 
 
 def headline(e: dict[str, Any]) -> str:
+    return oneline(_headline(e), 300)  # entry data is attacker-controlled
+
+
+def _headline(e: dict[str, Any]) -> str:
     raw = e.get("data")
     d: dict[str, Any] = raw if isinstance(raw, dict) else {}
     kind = e.get("kind", "")
@@ -56,21 +61,22 @@ def headline(e: dict[str, Any]) -> str:
 
 
 def print_entry(e: dict[str, Any], *, brief: bool) -> None:
-    flag = red("ALERT") if e.get("kind") == "flagtrail.alert" else dim(e.get("kind", ""))
-    print(f"{dim('#' + str(e.get('seq')).ljust(5))} {dim(str(e.get('at'))[:19])}  {flag}  {headline(e)}")
+    flag = red("ALERT") if e.get("kind") == "flagtrail.alert" else dim(oneline(e.get("kind", ""), 40))
+    seq, at = oneline(e.get("seq"), 12), oneline(e.get("at"), 40)[:19]
+    print(f"{dim('#' + seq.ljust(5))} {dim(at)}  {flag}  {headline(e)}")
     if not brief:
-        print(json.dumps(e.get("data"), indent=2, ensure_ascii=False))
+        print(term(json.dumps(e.get("data"), indent=2, ensure_ascii=False), 200_000))
         print(dim(f"leaf hash {e.get('leaf_hash')}"))
 
 
 def print_report(r: Report) -> None:
-    print(f"trail   {r.origin}")
+    print(f"trail   {oneline(r.origin)}")
     print(f"entries {r.size}  sealed {r.sealed_size}  checkpoints checked {r.checkpoints_checked}")
-    print(f"sources {', '.join(r.sources)}")
+    print(f"sources {oneline(', '.join(r.sources))}")
     for f in r.findings:
         tag = {"critical": red("✗ " + f.code), "warning": yellow("! " + f.code)}.get(
             f.severity, dim("· " + f.code))
         where = f" [entry {f.seq}]" if f.seq is not None else (
             f" [entries {f.first}..{f.last}]" if f.first is not None else "")
-        print(f"  {tag}{where}: {f.message}" + (dim(f"  ({f.source})") if f.source else ""))
+        print(f"  {tag}{where}: {oneline(f.message)}" + (dim(f"  ({oneline(f.source)})") if f.source else ""))
     print(green("✓ VERIFIED: history is intact") if r.ok else red("✗ TAMPERING DETECTED"))

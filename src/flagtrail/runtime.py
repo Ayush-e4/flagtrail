@@ -46,6 +46,20 @@ def pinned_verifiers(cfg: Config, own: Verifier | None) -> list[Verifier]:
     return keys
 
 
+MIN_TOKEN_LENGTH = 16
+
+
+def check_access(cfg: Config) -> None:
+    """Never serve flag history to the network without a token, unless told to."""
+    if cfg.api_token is not None and len(cfg.api_token) < MIN_TOKEN_LENGTH:
+        raise ValueError(f"FLAGTRAIL_API_TOKEN must be at least {MIN_TOKEN_LENGTH} characters "
+                         "(try: python -c 'import secrets; print(secrets.token_urlsafe(32))')")
+    if cfg.host not in posture.LOOPBACK and not cfg.api_token and not cfg.allow_unauthenticated:
+        raise PermissionError(
+            f"refusing to serve on {cfg.host} without FLAGTRAIL_API_TOKEN. Set a token, or set "
+            "FLAGTRAIL_ALLOW_UNAUTHENTICATED=1 if an authenticating proxy sits in front.")
+
+
 def lock_data_dir(cfg: Config) -> IO[Any]:
     """One writer per trail: a second process would fork the log."""
     fh = open(cfg.data_dir / ".lock", "a+")  # noqa: SIM115 - held for the process lifetime
@@ -76,6 +90,7 @@ class Runtime:
     def build(cls, cfg: Config) -> Runtime:
         if not cfg.origin:
             raise ValueError("FLAGTRAIL_ORIGIN is required (`flagtrail init` printed it)")
+        check_access(cfg)
         if cfg.row_watch and not cfg.flagsmith_database_url:
             raise ValueError("FLAGTRAIL_ROW_WATCH=1 needs FLAGTRAIL_FLAGSMITH_DATABASE_URL")
         os.umask(0o077)  # trail.db, WAL files and anchors readable by this user only

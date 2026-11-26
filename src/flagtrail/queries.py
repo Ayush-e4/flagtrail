@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import contextlib
+from datetime import datetime, timezone
 from typing import Any
 
-from .ledger import Ledger, Report, inclusion_bundle
+from .ledger import Entry, Ledger, Report, inclusion_bundle
 from .ledger.proofs import ProofError, consistency_bundle
 from .recorder import SNAPSHOT
 
@@ -18,14 +19,39 @@ def summarize(entry_dict: dict[str, Any]) -> dict[str, Any]:
     return entry_dict
 
 
+MAX_SCAN = 200_000      # entries a single history query may read
+MAX_EXPORT = 10_000     # entries in one evidence pack; ask for a narrower period beyond
+
+
+def parse_time(value: str) -> str:
+    """Any ISO 8601 time -> the trail's own UTC format, so comparisons are exact."""
+    try:
+        t = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(f"not an ISO 8601 time: {value[:40]!r}") from None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _entries(ledger: Ledger, **filters: Any) -> Any:
+    """Newest first, skipping rows too damaged to parse (the audit reports those)."""
+    for row in ledger.store.rows(newest_first=True, limit=MAX_SCAN, **filters):
+        try:
+            yield Entry.from_body(row.body)
+        except (ValueError, KeyError, TypeError, RecursionError):
+            continue
+
+
 def state_at(ledger: Ledger, environment: str, time: str) -> dict[str, Any] | None:
-    """What did ``environment`` serve at ``time`` (ISO 8601, UTC)? With proof."""
+    """What did ``environment`` serve at ``time`` (ISO 8601)? With proof."""
+    time = parse_time(time)
     best = None
-    for e in ledger.entries(kind=SNAPSHOT):
-        if e.at > time:
-            break
-        if environment in (e.data.get("environment"), str(e.data.get("environment_id"))):
+    for e in _entries(ledger, kind=SNAPSHOT):
+        d = e.data if isinstance(e.data, dict) else {}
+        if e.at <= time and environment in (d.get("environment"), str(d.get("environment_id"))):
             best = e
+            break
     if best is None:
         return None
     try:
@@ -39,27 +65,37 @@ def state_at(ledger: Ledger, environment: str, time: str) -> dict[str, Any] | No
 def flag_history(ledger: Ledger, flag: str, environment: str | None = None,
                  limit: int = 50) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    prefix = f"flags.{flag}"
-    for e in ledger.entries():
+    prefix = f"flags.{flag}."
+    for e in _entries(ledger):
+        if len(out) >= limit:
+            break
         d = e.data if isinstance(e.data, dict) else {}
         if environment and environment not in (d.get("environment"), str(d.get("environment_id"))):
             continue
         if e.kind == "flagsmith.flag" and d.get("feature") == flag:
             out.append(e.to_dict())
         elif e.kind == SNAPSHOT:
-            hits = [c for c in d.get("changes", []) if c.get("path", "").startswith(prefix)]
+            hits = [c for c in d.get("changes", []) if isinstance(c, dict)
+                    and (str(c.get("path", "")) + ".").startswith(prefix)]
             if hits:
                 out.append({**summarize(e.to_dict()), "data": {**d, "changes": hits, "state": None}})
         elif e.kind == "flagsmith.audit" and f"'{flag}'" in str(d.get("log")):
             out.append(e.to_dict())
-    return out[-limit:]
+    return out[::-1]
 
 
 def evidence_pack(ledger: Ledger, report: Report, verifier_keys: list[str],
                   start: str | None = None, end: str | None = None) -> dict[str, Any]:
     """Everything an auditor needs to check a period offline, in one JSON file."""
-    entries = [e for e in ledger.entries()
-               if (start is None or e.at >= start) and (end is None or e.at <= end)]
+    start = parse_time(start) if start else None
+    end = parse_time(end) if end else None
+    entries = []
+    for e in ledger.entries():
+        if (start is None or e.at >= start) and (end is None or e.at <= end):
+            entries.append(e)
+            if len(entries) > MAX_EXPORT:
+                raise OverflowError(f"more than {MAX_EXPORT} entries in that period; "
+                                    "export a narrower --from/--to range")
     checkpoints = [n for _, n in ledger.store.checkpoints()]
     proofs = []
     for e in entries:

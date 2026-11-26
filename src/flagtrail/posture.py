@@ -57,8 +57,8 @@ def check(cfg: Config) -> list[Issue]:
         add("GIT_ANCHOR_LOCAL", "medium", "the git anchor is never pushed, so it adds no "
             "protection beyond the local disk")
     if not cfg.api_token and cfg.host not in LOOPBACK:
-        add("API_UNAUTHENTICATED", "high", f"the API is open on {cfg.host} without "
-            "FLAGTRAIL_API_TOKEN; anyone who can reach it can read your flag history")
+        add("API_UNAUTHENTICATED", "medium", f"the API on {cfg.host} has no FLAGTRAIL_API_TOKEN "
+            "(FLAGTRAIL_ALLOW_UNAUTHENTICATED=1); make sure the proxy in front authenticates")
     if not cfg.webhook_secret:
         add("NO_WEBHOOK_SECRET", "high", "FLAGTRAIL_WEBHOOK_SECRET is empty; every webhook "
             "will be rejected")
