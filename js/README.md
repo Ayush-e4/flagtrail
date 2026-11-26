@@ -34,6 +34,20 @@ Pass `--key` more than once to trust several keys, `--origin <origin>` to pin
 the log, `--json` for machine-readable output, and `-` to read the bundle
 from stdin. Exit code 0 means valid, 1 invalid, 2 a usage or I/O error.
 
+### Witnessing a running flagtrail
+
+```sh
+npx -p flagtrail flagtrail-verify witness --url https://flagtrail.example.com \
+  --state prod.witness --key 'flagtrail+…' --origin flagtrail.example.com/prod
+# ✓ EXTENDED: size 17 -> 20, append-only
+```
+
+Each run fetches the public signed checkpoint and a consistency proof, then
+checks that the log only grew since the checkpoint saved in `--state`. A
+rollback, a fork, or a history re-signed with the real key exits 1. The check
+itself is `witnessCheckpoint()` in the library: pure and offline, so a browser
+page can witness too. It is compatible with the Python `flagtrail witness`.
+
 ## Node.js
 
 ```js

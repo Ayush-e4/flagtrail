@@ -48,5 +48,6 @@ export {
   type InclusionResult,
   type VerifyOptions,
 } from "./bundles.js";
+export { witnessCheckpoint, type WitnessCode, type WitnessInput, type WitnessResult } from "./witness.js";
 export { decodeBase64, decodeHex, encodeBase64, encodeHex } from "./encoding.js";
 export { CanonicalizationError, FlagtrailError, NoteError, ProofError, type ErrorCode } from "./errors.js";

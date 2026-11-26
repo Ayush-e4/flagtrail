@@ -160,6 +160,7 @@ proof.json`. Anywhere else, use the dependency-light
 
 ```sh
 npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flagtrail.example.com/prod
+npx -p flagtrail flagtrail-verify witness --url https://flagtrail.example.com --state prod.witness --key 'flagtrail+…' --origin …
 ```
 
 ## For AI agents

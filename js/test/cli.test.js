@@ -70,7 +70,8 @@ test("cli: usage and I/O errors exit 2", () => {
 });
 
 test("library build is browser-safe: only the CLI touches Node built-ins", () => {
-  const files = readdirSync(dist).filter((f) => f.endsWith(".js") && f !== "cli.js");
+  const cliFiles = new Set(["cli.js", "witness-cli.js"]); // never imported by index.js
+  const files = readdirSync(dist).filter((f) => f.endsWith(".js") && !cliFiles.has(f));
   assert.ok(files.includes("index.js"));
   for (const f of files) {
     const src = readFileSync(join(dist, f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");

@@ -5,6 +5,8 @@
  *
  *     flagtrail-verify <bundle.json> --key <verifier key> [--key ...] --origin <origin> [--json]
  *
+ *     flagtrail-verify witness --url <flagtrail URL> --state <file> --key <key> --origin <origin>
+ *
  * Exit codes: 0 valid, 1 invalid proof, 2 usage or I/O error.
  */
 
@@ -14,6 +16,7 @@ import { type ConsistencyResult, type InclusionResult, verifyBundle } from "./bu
 import { encodeHex } from "./encoding.js";
 import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
+import { runWitness } from "./witness-cli.js";
 
 const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [--key <key> ...]
                         --origin <log origin> [--json]
@@ -122,4 +125,9 @@ function main(argv: readonly string[]): number {
   }
 }
 
-process.exitCode = main(process.argv.slice(2));
+const argv = process.argv.slice(2);
+if (argv[0] === "witness") {
+  void runWitness(argv.slice(1)).then((code) => { process.exitCode = code; });
+} else {
+  process.exitCode = main(argv);
+}
