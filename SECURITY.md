@@ -206,6 +206,16 @@ plan around them.
   Email uses STARTTLS by default and refuses to send without it. `FLAGTRAIL_SMTP_TLS=none`
   is for a local relay only. A message isn't proof. It names the entry (`flagtrail
   prove N`) that is.
+- **The browser extension holds an API token.** It keeps its settings (flagtrail's
+  URL, the token, the pinned key and origin) in `chrome.storage.local` on that
+  device, and only its background worker uses them. It answers only its own content
+  script, and only on the Flagsmith URL you configured. Every proof is checked
+  in the browser against the pinned key before a badge is drawn. So a flagtrail
+  server that lies can make badges disappear, but it can't make them green. Pin the
+  key from `FLAGTRAIL_TRUSTED_KEYS`, not from the server ("fetch from flagtrail" is
+  trust on first use). Everything drawn into Flagsmith is set as text, never HTML.
+  `/api/environments` returns each environment's client-side key, the one Flagsmith's
+  SDKs already ship to browsers, so the extension can tell which environment a page shows.
 - **A compliance report is evidence, not certification.** Its controls say what
   the signed log shows. Whether a control is met is the auditor's call. It covers
   what users were served and what Flagsmith reported. Approval isn't assessed without

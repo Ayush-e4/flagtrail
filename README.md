@@ -156,6 +156,38 @@ The demo stack catches its emails in [Mailpit](http://localhost:8025). Export
 `FLAGTRAIL_SLACK_WEBHOOK` or the Telegram settings before `docker compose up` to
 watch the same alerts arrive there.
 
+## See it inside Flagsmith: the browser extension
+
+The [extension](extension/) draws flagtrail into Flagsmith's own dashboard:
+- **a banner** over the features list: green when every change is proven, red
+  when a change nobody reported is on the trail;
+- **a badge** on every flag: `✓ proven · changed 3h ago by alice@shop.com`, or
+  `🚨 silent change 5m ago`;
+- **a proven history** in the flag's edit panel, with one click to verify its full
+  history and download the proof.
+
+![The features page with flagtrail's banner and badges](docs/img/extension-features.png)
+
+The badges are not taken on trust. The extension pins your verifier key and checks
+every proof in the browser with the same verifier as `npx flagtrail-verify`. It is
+also a witness: it remembers the last signed checkpoint it saw, and makes flagtrail
+prove that today's log extends it. A compromised flagtrail server therefore can't
+paint a badge green, and a history rewritten since your last visit turns the banner red.
+
+![A flag's edit panel with its proven history](docs/img/extension-panel.png)
+
+```sh
+cd extension && npm install && npm run build
+```
+
+Then, in Chrome, open `chrome://extensions`, turn on Developer mode, choose
+**Load unpacked** and pick `extension/`. In its options, enter:
+- your Flagsmith URL and flagtrail URL;
+- an API token;
+- the key and origin you pin everywhere else (`FLAGTRAIL_TRUSTED_KEYS`, `FLAGTRAIL_ORIGIN`).
+
+It works with any self-hosted Flagsmith or app.flagsmith.com.
+
 ## Deploying it for real
 
 [`deploy/sidecar.compose.yaml`](deploy/sidecar.compose.yaml) runs flagtrail
@@ -552,6 +584,7 @@ uv sync
 uv run pytest                       # unit and property tests
 uv run ruff check src tests && uv run mypy
 cd js && npm ci && npm test          # TypeScript verifier
+cd extension && npm ci && npm test   # browser extension
 
 docker compose up -d --build --wait  # end to end against a real Flagsmith
 E2E_STACK=1 uv run pytest tests/e2e -v

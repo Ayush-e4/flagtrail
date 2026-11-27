@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "flagtrail for Flagsmith",
+  "version": "0.1.0",
+  "description": "Shows, inside the Flagsmith dashboard, which flag changes flagtrail can prove, and the ones nobody reported. Every proof is checked in your browser.",
+  "minimum_chrome_version": "116",
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*", "https://app.flagsmith.com/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "src/background.js", "type": "module" },
+  "content_scripts": [{
+    "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://app.flagsmith.com/*"],
+    "js": ["src/content.js"],
+    "css": ["src/content.css"],
+    "run_at": "document_idle"
+  }],
+  "options_ui": { "page": "src/options.html", "open_in_tab": true },
+  "action": { "default_title": "flagtrail", "default_popup": "src/options.html" },
+  "icons": { "128": "icon.png" }
+}

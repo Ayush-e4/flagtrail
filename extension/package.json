@@ -1,0 +1,12 @@
+{
+  "name": "flagtrail-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix ../js run build && esbuild ../js/dist/index.js --bundle --format=esm --platform=browser --outfile=vendor/flagtrail.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}
