@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass, field
 from typing import IO, Any
 
-from . import posture
+from . import locking, posture
 from .alerts import Alerter
 from .config import Config
 from .flagsmith.client import FlagsmithClient
@@ -63,16 +63,10 @@ def check_access(cfg: Config) -> None:
 
 def lock_data_dir(cfg: Config) -> IO[Any]:
     """One writer per trail: a second process would fork the log."""
-    fh = open(cfg.data_dir / ".lock", "a+")  # noqa: SIM115 - held for the process lifetime
-    try:
-        import fcntl
-
-        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    fh = open(cfg.data_dir / ".lock", "a+", encoding="utf-8")  # noqa: SIM115 - held while running
+    if not locking.try_lock(fh):
         fh.close()
-        raise RuntimeError(f"another flagtrail process is already using {cfg.data_dir}") from None
-    except ImportError:  # pragma: no cover - non-POSIX
-        pass
+        raise RuntimeError(f"another flagtrail process is already using {cfg.data_dir}")
     return fh
 
 

@@ -100,8 +100,8 @@ def test_cli_verify_prove_check(runtime, capsys, monkeypatch):
     proof_file = runtime.config.data_dir / "p.json"
     assert cli(["--data-dir", d, "prove", "1", "-o", str(proof_file)]) == 0
     assert cli(["check", str(proof_file), "--key", key]) == 0
-    assert "Production" in proof_file.read_text()  # in a disclosure: v2 entries commit to it
-    proof_file.write_text(proof_file.read_text().replace("Production", "Productiom"))
+    assert "Production" in proof_file.read_text(encoding="utf-8")  # in a disclosure: v2 entries commit to it
+    proof_file.write_bytes(proof_file.read_bytes().replace(b"Production", b"Productiom"))
     assert cli(["check", str(proof_file), "--key", key]) == 1
     runtime.ledger.store.execute("DELETE FROM entries WHERE seq = 0")
     assert cli(["--data-dir", d, "verify", "--key", key]) == 1

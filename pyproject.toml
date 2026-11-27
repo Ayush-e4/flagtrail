@@ -54,8 +54,12 @@ line-length = 110
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+# PLW1514: name the encoding of every text file. Without it, Windows reads and writes
+# the ANSI code page, and the "— " that starts every signature line breaks.
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PLW1514"]
 ignore = ["S101", "RUF001", "RUF002", "RUF003", "S603", "S607"]
+preview = true                  # PLW1514 is still a preview rule...
+explicit-preview-rules = true   # ...and no other preview rule is turned on
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S", "E501", "B", "SIM"]

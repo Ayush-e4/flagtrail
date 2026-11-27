@@ -103,9 +103,9 @@ def test_receipts_say_what_flagsmith_serves(stack: Stack, tmp_path: Any) -> None
         if who in PINNED:
             assert got["reason"] == "IDENTITY_OVERRIDE"
         if cli.exists() and shutil.which("node"):
-            (tmp_path / "r.json").write_text(json.dumps(bundle))
+            (tmp_path / "r.json").write_text(json.dumps(bundle), encoding="utf-8")
             js = subprocess.run(["node", str(cli), str(tmp_path / "r.json"), "--key", key.encode(),
-                                 "--origin", ORIGIN, "--json"], capture_output=True, text=True)
+                                 "--origin", ORIGIN, "--json"], capture_output=True, encoding="utf-8")
             assert json.loads(js.stdout)["served"] == r["served"], who
     text = json.dumps(_receipt(flag, "customer-1", {}, at))
     for secret in ("pinned-a", '"pinned"', '"agent"'):

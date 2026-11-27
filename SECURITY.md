@@ -233,6 +233,12 @@ plan around them.
   (`flagtrail prove`, `export`). v2 entries take about three times the space.
 - **Denial of service** against the webhook receiver is left to your proxy.
   Unsigned requests are rejected cheaply, and every body is size-capped.
+- **On Windows, file permissions are only partly checked.** Windows has no mode
+  bits. `flagtrail init` replaces the signing key's inherited permissions with a
+  single entry for your account, but flagtrail can't check them again when it
+  loads the key. The trail's other files take their folder's permissions.
+  `/api/status` reports `PERMISSIONS_UNCHECKED`. The container deployment is
+  unaffected.
 
 ## Alert reference
 

@@ -109,7 +109,7 @@ def test_cli_exit_codes(runtime, served, tmp_path, monkeypatch, capsys):
     args = ["witness", "--url", "http://testserver", "--state", str(tmp_path / "w"), "--key", key,
             "--origin", runtime.config.origin]
     assert cli(args) == 0 and "FIRST_SEEN" in capsys.readouterr().out
-    (tmp_path / "w").write_text(Checkpoint(runtime.config.origin, 99, b"\x00" * 32).sign(runtime.ledger.signer))
+    (tmp_path / "w").write_text(Checkpoint(runtime.config.origin, 99, b"\x00" * 32).sign(runtime.ledger.signer), encoding="utf-8")
     assert cli(args) == 1 and "LOG_ROLLED_BACK" in capsys.readouterr().out
 
 
@@ -138,7 +138,7 @@ def test_concurrent_runs_never_forget_a_newer_checkpoint(runtime, served, tmp_pa
     release.set()
     a.join(5)
     b.join(5)
-    held = Checkpoint.parse_body(state.read_text().split("\n\n")[0] + "\n")
+    held = Checkpoint.parse_body(state.read_text(encoding="utf-8").split("\n\n")[0] + "\n")
     assert held.size == runtime.ledger.size  # the newer checkpoint won
     assert not list(tmp_path.glob("*.tmp"))
 

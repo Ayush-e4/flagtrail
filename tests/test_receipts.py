@@ -170,4 +170,4 @@ def test_vectors_are_current(tmp_path):
     finally:
         sys.path.pop(0)
     fresh = json.loads(json.dumps(receipt_vectors(deterministic_signer(), tmp_path)))
-    assert fresh == json.loads((root / "tests" / "vectors" / "receipt.json").read_text())
+    assert fresh == json.loads((root / "tests" / "vectors" / "receipt.json").read_text(encoding="utf-8"))

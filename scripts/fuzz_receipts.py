@@ -125,9 +125,10 @@ def main(rounds: int) -> int:
                         wrong.append((ident, traits, got, want))
             ledger.close()
         path = Path(tmp) / "cases.json"
-        path.write_text(json.dumps({"verifier": signer.verifier().encode(), "cases": cases}))
+        cases_json = json.dumps({"verifier": signer.verifier().encode(), "cases": cases})
+        path.write_text(cases_json, encoding="utf-8")
         js = subprocess.run(["node", str(ROOT / "scripts" / "fuzz_receipts.mjs"), str(path)],
-                            capture_output=True, text=True, check=False)
+                            capture_output=True, encoding="utf-8", check=False)
     print(f"{len(cases)} receipts; {oracle_checked} outcomes checked against the SDK, "
           f"{len(wrong)} wrong ({quirk} more where the SDK skips an override, see SECURITY.md); "
           f"JS: {js.stdout.strip() or js.stderr.strip()[:2000]}")

@@ -2,6 +2,7 @@
 what Flagsmith served then, to Flagsmith's own SDK (remote, local and offline)."""
 
 import json
+import os
 import time
 
 import pytest
@@ -123,7 +124,7 @@ def test_cli(env, capsys):
     capsys.readouterr()
     assert cli(_cli(shop, "--at", shop.t1, "--json")) == 0
     assert json.loads(capsys.readouterr().out)["until"] is not None
-    assert cli(_cli(shop, "--at", shop.t1, "-o", "/dev/null")) == 0
+    assert cli(_cli(shop, "--at", shop.t1, "-o", os.devnull)) == 0
     assert "served until" in capsys.readouterr().out
 
 

@@ -232,7 +232,7 @@ def test_vectors_are_current(tmp_path):
     finally:
         sys.path.pop(0)
     fresh = json.loads(json.dumps(experiment_vectors(deterministic_signer(), tmp_path)))
-    assert fresh == json.loads((root / "tests" / "vectors" / "experiment.json").read_text())
+    assert fresh == json.loads((root / "tests" / "vectors" / "experiment.json").read_text(encoding="utf-8"))
 
 
 def test_hand_placements_out_of_sight_are_a_problem():
@@ -240,7 +240,7 @@ def test_hand_placements_out_of_sight_are_a_problem():
     count users placed by hand, so the experiment can't be called clean."""
     from pathlib import Path
 
-    v = json.loads((Path(__file__).parent / "vectors" / "experiment.json").read_text())
+    v = json.loads((Path(__file__).parent / "vectors" / "experiment.json").read_text(encoding="utf-8"))
     blind = verify_experiment(next(c for c in v["cases"] if c["name"] == "blind")["bundle"],
                               Verifier.parse(v["verifier"]))
     assert not blind["clean"] and "placed by hand can't be counted" in blind["problems"][0]

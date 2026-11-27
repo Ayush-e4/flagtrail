@@ -44,7 +44,7 @@ def _bounded(people: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def from_file(path: str) -> list[dict[str, Any]]:
     """JSON Lines, or one JSON array: [{"identifier": ..., "traits": {...}, "key": ...}]."""
-    text = Path(path).read_text()
+    text = Path(path).read_text(encoding="utf-8")
     if text.lstrip().startswith("["):
         rows = json.loads(text)
     else:

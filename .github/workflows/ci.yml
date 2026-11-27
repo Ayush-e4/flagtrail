@@ -15,12 +15,15 @@ concurrency:
 
 jobs:
   python:
-    name: Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    name: Python ${{ matrix.python }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ["3.10", "3.12", "3.13"]
+        include:
+          - {os: windows-latest, python: "3.12"}  # encodings, line endings, locks, key ACLs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -32,12 +35,15 @@ jobs:
       - run: uv run pytest -q
 
   js:
-    name: JS verifier (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: JS verifier (Node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         node: ["18", "22"]
+        include:
+          - {os: windows-latest, node: "22"}
     defaults:
       run: {working-directory: js}
     steps:
