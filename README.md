@@ -105,13 +105,55 @@ Flagsmith ──webhooks──▶ recorder ──▶ entries (RFC 8785 JSON)
     └─ read-only SQL ──▶ reconcile       ▼
                             │      Merkle tree (RFC 9162)
                        alerts ◀─┐        │
-                (Slack, webhook)│        ▼
+                (Slack/TG/email)│        ▼
                                 └── signed checkpoints (C2SP, Ed25519) ──▶ anchors
                                          (dir / object-lock mount / git / webhook witness)
 ```
 
 The format is specified in [docs/SPEC.md](docs/SPEC.md). Python and
 TypeScript agree on it byte for byte, checked by shared test vectors.
+
+## Hear about it as it happens
+
+flagtrail tells people the moment something happens, on Slack, Telegram, email or
+any webhook. Every message carries what changed (before → after), who did it, and
+the signed log entry that proves it:
+
+```text
+🚨 Silent change in Demo Shop / Production
+Environment: Demo Shop / Production · Alert: SILENT_CHANGE
+  • flags.maintenance_mode.enabled: false → true
+Recorded in flagtrail's signed log as entry #61 · check it: flagtrail prove 61
+[Open in flagtrail]
+```
+
+Alerts cover silent changes, forged reports, edited audit logs and tampering.
+Set a channel's minimum to `info` to also get the **change feed**: every change
+Flagsmith reported, with who made it ("📝 admin@shop.com changed Shop /
+Production"). Against that feed, the one change nobody reported stands out.
+
+| Channel | Settings | Default minimum |
+|---|---|---|
+| Slack | `FLAGTRAIL_SLACK_WEBHOOK` (an incoming-webhook URL) | `warning` |
+| Telegram | `FLAGTRAIL_TELEGRAM_BOT_TOKEN` (from @BotFather), `FLAGTRAIL_TELEGRAM_CHAT_ID` | `warning` |
+| Email | `FLAGTRAIL_SMTP_HOST`, `_PORT` (587), `_USER`, `_PASSWORD`, `_FROM`, `_TLS` (`starttls`, `ssl` or `none`), `FLAGTRAIL_EMAIL_TO` (comma-separated) | `critical` |
+| Webhook | `FLAGTRAIL_ALERT_WEBHOOK` (JSON: kind, code, severity, environment, actor, changes, seq, link) | `info` |
+
+`FLAGTRAIL_<CHANNEL>_MIN` (`SLACK`, `TELEGRAM`, `EMAIL`, `WEBHOOK`) sets the
+minimum to `info`, `warning` or `critical`. Run `flagtrail notify test` to send a sample
+alert to every configured channel and see which ones work.
+
+Delivery runs on one background worker, in order (the change, then the alert
+about it), with retries. It never slows recording. The trail holds the record
+either way, so a channel that is down only loses the nudge. Escaping is per
+channel:
+- Slack and Telegram: nothing in a flag name can ping `@channel`, disguise a link
+  or inject markup;
+- email: nothing can add a header.
+
+The demo stack catches its emails in [Mailpit](http://localhost:8025). Export
+`FLAGTRAIL_SLACK_WEBHOOK` or the Telegram settings before `docker compose up` to
+watch the same alerts arrive there.
 
 ## Deploying it for real
 
@@ -163,6 +205,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail receipt <env> <flag> <identity> --at …` | Prove what one identity was served, and why, revealing no one else |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
+| `flagtrail notify test [--channel C]` | Send a sample alert to every configured channel (Slack, Telegram, email, webhook) |
 | `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
 | `flagtrail mcp` | MCP server for AI agents |
 

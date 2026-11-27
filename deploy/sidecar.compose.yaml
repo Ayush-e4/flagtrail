@@ -55,8 +55,16 @@ services:
       FLAGTRAIL_KEY_FILE: /keys/signing.key
       FLAGTRAIL_ANCHOR_DIRS: /anchor
       FLAGTRAIL_ROW_WATCH: ${FLAGTRAIL_ROW_WATCH:-1}
+      # notifications (README "Hear about it as it happens"); each channel is optional
       FLAGTRAIL_SLACK_WEBHOOK: ${FLAGTRAIL_SLACK_WEBHOOK:-}
       FLAGTRAIL_ALERT_WEBHOOK: ${FLAGTRAIL_ALERT_WEBHOOK:-}
+      FLAGTRAIL_TELEGRAM_BOT_TOKEN: ${FLAGTRAIL_TELEGRAM_BOT_TOKEN:-}
+      FLAGTRAIL_TELEGRAM_CHAT_ID: ${FLAGTRAIL_TELEGRAM_CHAT_ID:-}
+      FLAGTRAIL_SMTP_HOST: ${FLAGTRAIL_SMTP_HOST:-}
+      FLAGTRAIL_SMTP_USER: ${FLAGTRAIL_SMTP_USER:-}
+      FLAGTRAIL_SMTP_PASSWORD: ${FLAGTRAIL_SMTP_PASSWORD:-}
+      FLAGTRAIL_SMTP_FROM: ${FLAGTRAIL_SMTP_FROM:-}
+      FLAGTRAIL_EMAIL_TO: ${FLAGTRAIL_EMAIL_TO:-}
     secrets: [flagsmith-token, webhook-secret, api-token, database-url, trusted-keys]
     volumes:
       - flagtrail-data:/data

@@ -15,6 +15,7 @@ from .flagsmith.client import FlagsmithClient
 from .flagsmith.reconcile import PostgresAuditSource
 from .keyfile import load_signer
 from .ledger import Anchor, DirectoryAnchor, GitAnchor, Ledger, Verifier, WebhookAnchor
+from .notify import Notifier, channels_from
 from .reconciler import Corroborator
 from .recorder import Recorder
 from .watcher import Schedule, Watcher
@@ -105,7 +106,7 @@ class Runtime:
         client = None
         if cfg.flagsmith_url and cfg.flagsmith_token:
             client = FlagsmithClient(cfg.flagsmith_url, cfg.flagsmith_token)
-        alerter = Alerter(cfg.slack_webhook, cfg.alert_webhook, cfg.public_url)
+        alerter = Alerter(Notifier(channels_from(cfg)), cfg.public_url)
         source = PostgresAuditSource(cfg.flagsmith_database_url) if cfg.flagsmith_database_url else None
         recorder = Recorder(ledger, client, webhook_secret=cfg.webhook_secret, alerter=alerter,
                             corroborator=Corroborator(source) if source else None)

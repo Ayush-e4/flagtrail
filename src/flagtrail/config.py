@@ -10,7 +10,7 @@ from pathlib import Path
 # Not the signing key: FLAGTRAIL_KEY_FILE loads it with ownership and permission checks.
 SECRET_NAMES = frozenset({"FLAGSMITH_TOKEN", "FLAGSMITH_DATABASE_URL", "WEBHOOK_SECRET",
                           "API_TOKEN", "WEBHOOK_ANCHOR", "SLACK_WEBHOOK", "ALERT_WEBHOOK",
-                          "TRUSTED_KEYS"})
+                          "TRUSTED_KEYS", "TELEGRAM_BOT_TOKEN", "SMTP_PASSWORD"})
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -55,6 +55,20 @@ class Config:
     webhook_anchor: str | None = field(default=None, repr=False)
     slack_webhook: str | None = field(default=None, repr=False)
     alert_webhook: str | None = field(default=None, repr=False)
+    telegram_bot_token: str | None = field(default=None, repr=False)
+    telegram_chat_id: str | None = None
+    telegram_api: str = "https://api.telegram.org"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = field(default=None, repr=False)
+    smtp_from: str | None = None
+    smtp_tls: str = "starttls"
+    email_to: list[str] = field(default_factory=list)
+    slack_min: str | None = None  # lowest severity each channel gets: info, warning, critical
+    telegram_min: str | None = None
+    email_min: str | None = None
+    webhook_min: str | None = None
     trusted_keys: list[str] = field(default_factory=list)
     poll_seconds: float = 5.0
     verify_seconds: float = 10.0
@@ -86,6 +100,14 @@ class Config:
             webhook_anchor=_env("WEBHOOK_ANCHOR"),
             slack_webhook=_env("SLACK_WEBHOOK"),
             alert_webhook=_env("ALERT_WEBHOOK"),
+            telegram_bot_token=_env("TELEGRAM_BOT_TOKEN"), telegram_chat_id=_env("TELEGRAM_CHAT_ID"),
+            telegram_api=_env("TELEGRAM_API", "https://api.telegram.org") or "https://api.telegram.org",
+            smtp_host=_env("SMTP_HOST"), smtp_port=int(_env("SMTP_PORT", "587") or 587),
+            smtp_user=_env("SMTP_USER"), smtp_password=_env("SMTP_PASSWORD"),
+            smtp_from=_env("SMTP_FROM"), smtp_tls=_env("SMTP_TLS", "starttls") or "starttls",
+            email_to=_split(_env("EMAIL_TO")),
+            slack_min=_env("SLACK_MIN"), telegram_min=_env("TELEGRAM_MIN"),
+            email_min=_env("EMAIL_MIN"), webhook_min=_env("WEBHOOK_MIN"),
             trusted_keys=_split(_env("TRUSTED_KEYS")),
             poll_seconds=_float("POLL_SECONDS", 5.0),
             verify_seconds=_float("VERIFY_SECONDS", 10.0),

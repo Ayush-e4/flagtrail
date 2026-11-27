@@ -2,8 +2,11 @@
 #
 #   docker compose up -d --wait        # then: docker compose logs flagtrail-setup
 #
-# Flagsmith on http://localhost:8000, flagtrail on http://localhost:8080.
-# Change the ports with FLAGSMITH_PORT / FLAGTRAIL_PORT. Demo credentials only:
+# Flagsmith on http://localhost:8000, flagtrail on http://localhost:8080, and the
+# demo inbox (alerts by email, caught by Mailpit) on http://localhost:8025.
+# Change the ports with FLAGSMITH_PORT / FLAGTRAIL_PORT / MAILPIT_PORT. For Slack or
+# Telegram too, export FLAGTRAIL_SLACK_WEBHOOK, or FLAGTRAIL_TELEGRAM_BOT_TOKEN and
+# FLAGTRAIL_TELEGRAM_CHAT_ID, before `up`. Demo credentials only:
 # for production, see deploy/sidecar.compose.yaml and SECURITY.md.
 name: flagtrail-demo
 
@@ -102,6 +105,17 @@ services:
       FLAGTRAIL_DEMO: "1"  # enables the attack gallery
       FLAGTRAIL_POLL_SECONDS: ${FLAGTRAIL_POLL_SECONDS:-5}
       FLAGTRAIL_VERIFY_SECONDS: ${FLAGTRAIL_VERIFY_SECONDS:-10}
+      FLAGTRAIL_SMTP_HOST: mailpit  # alerts by email, to the demo inbox
+      FLAGTRAIL_SMTP_PORT: "1025"
+      FLAGTRAIL_SMTP_TLS: none  # demo only: a real relay needs starttls or ssl
+      FLAGTRAIL_SMTP_FROM: flagtrail@demo.shop
+      FLAGTRAIL_EMAIL_TO: oncall@demo.shop
+      FLAGTRAIL_EMAIL_MIN: ${FLAGTRAIL_EMAIL_MIN:-info}
+      FLAGTRAIL_SLACK_WEBHOOK: ${FLAGTRAIL_SLACK_WEBHOOK:-}
+      FLAGTRAIL_SLACK_MIN: ${FLAGTRAIL_SLACK_MIN:-info}
+      FLAGTRAIL_TELEGRAM_BOT_TOKEN: ${FLAGTRAIL_TELEGRAM_BOT_TOKEN:-}
+      FLAGTRAIL_TELEGRAM_CHAT_ID: ${FLAGTRAIL_TELEGRAM_CHAT_ID:-}
+      FLAGTRAIL_TELEGRAM_MIN: ${FLAGTRAIL_TELEGRAM_MIN:-info}
     ports: ["127.0.0.1:${FLAGTRAIL_PORT:-8080}:8080"]
     networks:
       default:
@@ -110,5 +124,11 @@ services:
       - flagtrail-data:/data
       - flagtrail-secrets:/secrets:ro
       - flagtrail-anchor:/anchor
-    depends_on: {flagtrail-setup: {condition: service_completed_successfully}}
+    depends_on:
+      flagtrail-setup: {condition: service_completed_successfully}
+      mailpit: {condition: service_started}
     restart: unless-stopped
+
+  mailpit:  # the demo inbox: catches flagtrail's alert emails
+    image: axllent/mailpit:v1.21.0
+    ports: ["127.0.0.1:${MAILPIT_PORT:-8025}:8025"]

@@ -18,7 +18,7 @@ import threading
 import time
 from typing import Any
 
-from .alerts import Alert, Alerter
+from .alerts import Alert, Alerter, change_feed
 from .explain import Report, Suspect, expectation, explained_by
 from .flagsmith import experiments, identities, webhooks
 from .flagsmith import snapshot as snap
@@ -126,6 +126,7 @@ class Recorder:
                 self.ledger.append(EXPLAINED, {"environment_id": env_id, "snapshot": s.seq,
                                                "explained_by": by})
                 self._claim(s.seq, env_id, s.changes, min(r.wall for m in matches for r in m))
+                change_feed(self, env_id, [r for m in matches for r in m], s.changes, s.seq)
 
     def _claim(self, seq: int, env_id: int, changes: list[dict[str, Any]], since: float) -> None:
         if self.corroborator is not None and changes:
@@ -185,8 +186,9 @@ class Recorder:
             if last and silent:
                 self.suspects.append(Suspect(entry.seq, env.id, time.monotonic() + self.grace, silent))
             if last and used:
-                self._claim(entry.seq, env.id, [c for c in changes if c not in silent],
-                            min(r.wall for r in used))
+                told = [c for c in changes if c not in silent]
+                self._claim(entry.seq, env.id, told, min(r.wall for r in used))
+                change_feed(self, env.id, used, told, entry.seq)
             self._late(env.id, [r for r in fresh if r not in used])
         return entry
 
@@ -212,7 +214,8 @@ class Recorder:
         lines = [snap.describe(c) for c in s.changes[:5]]
         return self.raise_alert(Alert(code, "critical", f"{title} in {where}",
                                       f"{why}: " + "; ".join(lines), seq=s.seq,
-                                      context={"snapshot": s.seq, "changes": s.changes[:20]}))
+                                      context={"snapshot": s.seq, "changes": s.changes[:20]},
+                                      environment=where))
 
     def raise_alert(self, alert: Alert) -> Entry:
         entry = self.ledger.append(ALERT, {"code": alert.code, "severity": alert.severity,

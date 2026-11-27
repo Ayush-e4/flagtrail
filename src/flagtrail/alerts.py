@@ -1,18 +1,18 @@
-"""Alert delivery: Slack, generic JSON webhooks, and the log.
+"""Alerts, and the notifications they (and reported changes) send.
 
 Every alert is also written into the trail itself (kind ``flagtrail.alert``),
-so the alert history is as tamper-evident as everything else.
+so the alert history is as tamper-evident as everything else. Delivery to
+people (Slack, Telegram, email, webhooks) is in notify/.
 """
 
 from __future__ import annotations
 
 import logging
-import threading
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from typing import Any
 
-from .http import post_json, redact
-from .sanitize import oneline, slack
+from .notify import Message, Notifier, changes_of, link
+from .sanitize import oneline
 
 log = logging.getLogger("flagtrail.alerts")
 
@@ -25,43 +25,48 @@ class Alert:
     detail: str = ""
     seq: int | None = None
     context: dict[str, Any] = field(default_factory=dict)
+    environment: str | None = None
 
 
 class Alerter:
-    def __init__(self, slack_url: str | None = None, webhook_url: str | None = None,
-                 dashboard_url: str | None = None, timeout: float = 5.0) -> None:
-        self.slack_url = slack_url
-        self.webhook_url = webhook_url
+    def __init__(self, notifier: Notifier | None = None, dashboard_url: str | None = None) -> None:
+        self.notifier = notifier or Notifier()
         self.dashboard_url = dashboard_url
-        self.timeout = timeout
+
+    def message(self, alert: Alert) -> Message:
+        changes, more = changes_of(alert.context.get("changes"))
+        return Message("alert", alert.severity, alert.title, alert.detail, code=alert.code,
+                       environment=alert.environment, seq=alert.seq, changes=changes, more=more,
+                       link=link(self.dashboard_url, alert.seq))
 
     def send(self, alert: Alert) -> None:
         log.warning("[%s] %s: %s", alert.severity.upper(), oneline(alert.title, 300),
                     oneline(alert.detail, 2000))
-        # Deliver off-thread: a slow chat API must never stall capture.
-        threading.Thread(target=self._deliver, args=(alert,), daemon=True).start()
+        self.notifier.send(self.message(alert))
 
-    def _deliver(self, alert: Alert) -> None:
-        if self.slack_url:
-            self._post(self.slack_url, self._slack(alert))
-        if self.webhook_url:
-            self._post(self.webhook_url, {"source": "flagtrail", **asdict(alert)})
+    def change(self, environment: str, actors: list[str], changes: list[dict[str, Any]],
+               seq: int) -> None:
+        """A change Flagsmith reported: the feed of everyday changes (severity info)."""
+        if not changes:
+            return
+        lines, more = changes_of(changes)
+        who = ", ".join(actors) or "unknown"
+        self.notifier.send(Message(
+            "change", "info", f"{who} changed {environment}", code=None,
+            environment=environment, actor=who, seq=seq, changes=lines, more=more,
+            link=link(self.dashboard_url, seq)))
 
-    def _slack(self, alert: Alert) -> dict[str, Any]:
-        icons = {"critical": ":rotating_light:", "warning": ":warning:"}
-        icon = icons.get(alert.severity, ":information_source:")
-        text = f"{icon} *{slack(alert.title, 300)}*"
-        if alert.detail:
-            text += f"\n{slack(alert.detail, 2500)}"
-        if self.dashboard_url:
-            link = self.dashboard_url.rstrip("/")
-            if alert.seq is not None:
-                link += f"/#entry-{alert.seq}"
-            text += f"\n<{link}|Open in flagtrail>"
-        return {"text": text, "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]}
 
-    def _post(self, url: str, payload: dict[str, Any]) -> None:
-        try:
-            post_json(url, payload, self.timeout)
-        except Exception as exc:  # delivery is best effort; the trail has the record
-            log.error("alert delivery to %s failed: %s", redact(url), oneline(exc, 300))
+def change_feed(rec: Any, env_id: int, reports: list[Any], changes: list[dict[str, Any]],
+                seq: int) -> None:
+    """Tell people about changes Flagsmith reported, naming who from the signed reports.
+    (A report its audit log later contradicts raises UNCORROBORATED_CHANGE after this.)"""
+    env = rec.environments.get(env_id)
+    where = f"{env.project_name} / {env.name}" if env else f"environment {env_id}"
+    actors: list[str] = []
+    for r in reports:
+        e = rec.ledger.get(r.seq)
+        a = e.data.get("actor") if e is not None and isinstance(e.data, dict) else None
+        if isinstance(a, str) and a not in ("", "unknown") and a not in actors:
+            actors.append(a)
+    rec.alerter.change(where, actors, changes, seq)

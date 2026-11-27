@@ -1,5 +1,6 @@
 """Phase 3: escaping untrusted text, anchors that misbehave, safe git read-back."""
 
+import json
 import threading
 import time
 
@@ -25,12 +26,14 @@ def test_terminal_escapes_and_bidi_are_neutralised():
 
 
 def test_slack_cannot_be_made_to_ping_or_disguise_links():
-    payload = Alerter(dashboard_url="https://ft.example")._slack(Alert(
+    from flagtrail.notify import Slack
+    msg = Alerter(dashboard_url="https://ft.example").message(Alert(
         "X", "critical", "<!channel> urgent", "click <https://evil.example|your dashboard>", seq=3))
-    text = payload["text"]
+    payload = Slack("slack", "info", url="https://hooks.example").render(msg)
+    text = json.dumps(payload)
     assert "<!channel>" not in text and "&lt;!channel&gt;" in text
     assert "<https://evil.example" not in text
-    assert "<https://ft.example/#entry-3|Open in flagtrail>" in text  # our own link survives
+    assert payload["blocks"][-1]["elements"][0]["url"] == "https://ft.example/#entry-3"
 
 
 def test_cli_output_never_prints_raw_control_characters(capsys):

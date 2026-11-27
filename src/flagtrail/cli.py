@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, cli_experiment, cli_receipt
+from . import __version__, cli_experiment, cli_notify, cli_receipt
 from . import cli_commands as cmd
 from . import cli_proofs as proofs
 from .cli_incident import add_incident_commands
@@ -153,6 +153,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd.witness)
+
+    s = sub.add_parser("notify", help="send a test notification to every configured channel "
+                       "(Slack, Telegram, email, webhook)")
+    s.add_argument("action", choices=["test"])
+    s.add_argument("--channel", choices=["slack", "telegram", "email", "webhook"])
+    s.set_defaults(fn=cli_notify.notify)
 
     s = sub.add_parser("mcp", help="MCP server (stdio) for AI agents: read-only questions and "
                        "locally checked proofs about a running flagtrail (FLAGTRAIL_URL)")
