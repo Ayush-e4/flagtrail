@@ -59,7 +59,7 @@ def _anchors(cfg: Config, extra: list[str]) -> list[Any]:
 def _dump(obj: Any, output: str | None) -> None:
     text = json.dumps(obj, indent=2, ensure_ascii=False)
     if output:
-        Path(output).write_text(text + "\n")
+        Path(output).write_text(text + "\n", encoding="utf-8", newline="")  # same bytes on any OS
         print(f"wrote {output}", file=sys.stderr)
     else:
         print(text)

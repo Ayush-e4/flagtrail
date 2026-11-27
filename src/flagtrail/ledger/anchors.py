@@ -13,6 +13,7 @@ bad file can never hide the good ones.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -67,7 +68,9 @@ class DirectoryAnchor:
     def publish(self, signed_checkpoint: str) -> None:
         target = self.path / file_name(signed_checkpoint)
         try:
-            with open(target, "x", encoding="utf-8") as fh:
+            # newline="": the signed bytes exactly. Windows would write \r\n, and the
+            # strict reader would then reject the checkpoint as tampered.
+            with open(target, "x", encoding="utf-8", newline="") as fh:
                 fh.write(signed_checkpoint)
         except FileExistsError:
             pass
@@ -116,6 +119,13 @@ class DirectoryAnchor:
         return self._load(top)
 
 
+# No hooks, so a planted hook can't run as flagtrail (os.devnull: on Windows "/dev/null"
+# is C:\dev\null, where anyone could create one). No line-ending conversion, so a
+# checkpoint is stored and read back byte for byte: Git for Windows' default
+# autocrlf=true would check it out with \r\n, and verify would call it forged.
+_GIT_PLAIN = ["-c", f"core.hooksPath={os.devnull}", "-c", "core.autocrlf=false"]
+
+
 class GitAnchor(DirectoryAnchor):
     """Commit every checkpoint to a git repository, optionally pushing it to a
     remote. Git hooks are disabled so a planted hook can't run as flagtrail."""
@@ -127,8 +137,8 @@ class GitAnchor(DirectoryAnchor):
             self._git("init", "-q")
 
     def _git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.path), "-c", "core.hooksPath=/dev/null", *args],
-                       check=True, capture_output=True, text=True, timeout=30)
+        subprocess.run(["git", "-C", str(self.path), *_GIT_PLAIN, *args],
+                       check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
 
     def publish(self, signed_checkpoint: str) -> None:
         super().publish(signed_checkpoint)
@@ -140,7 +150,7 @@ class GitAnchor(DirectoryAnchor):
             self._git("push", "-q")
 
 
-_GIT_SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+_GIT_SAFE = [*_GIT_PLAIN, "-c", "protocol.allow=never",
              "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
              "-c", "protocol.file.allow=always"]
 
@@ -151,12 +161,11 @@ def clone_anchor(url: str, dest: str | Path) -> DirectoryAnchor:
     no hooks, no prompts, and the URL can never be parsed as an option."""
     if not url or url.startswith("-"):
         raise ValueError("not a git URL")
-    import os
-
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     try:
         subprocess.run(["git", *_GIT_SAFE, "clone", "-q", "--depth", "1", "--", url, str(dest)],
-                       check=True, capture_output=True, text=True, timeout=120, env=env)
+                       check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=120,
+                       env=env)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
         detail = getattr(exc, "stderr", "") or str(exc)
         raise AnchorUnavailable(f"cannot clone the git anchor: {detail.strip()[:200]}") from exc

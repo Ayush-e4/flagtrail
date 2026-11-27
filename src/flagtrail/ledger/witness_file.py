@@ -39,7 +39,7 @@ class WitnessFile:
         """Atomic and durable: a crash leaves the old or the new checkpoint, never half."""
         fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=f".{self.path.name}.", suffix=".tmp")
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:  # LF on Windows too
                 fh.write(signed_checkpoint)
                 fh.flush()
                 os.fsync(fh.fileno())

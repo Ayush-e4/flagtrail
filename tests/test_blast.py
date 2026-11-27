@@ -125,10 +125,10 @@ def test_a_missing_proof_makes_it_incomplete(runtime, outage):
 
 def test_population_files(tmp_path):
     f = tmp_path / "p.jsonl"
-    f.write_text('{"identifier": "a", "traits": {"plan": "pro"}}\n\n{"identifier": "b", "key": 7}\n')
+    f.write_text('{"identifier": "a", "traits": {"plan": "pro"}}\n\n{"identifier": "b", "key": 7}\n', encoding="utf-8")
     assert population.from_file(str(f)) == [{"identifier": "a", "traits": {"plan": "pro"}},
                                             {"identifier": "b", "traits": {}, "key": "7"}]
-    f.write_text('[{"identifier": "a"}, {"identifier": "a"}]')
+    f.write_text('[{"identifier": "a"}, {"identifier": "a"}]', encoding="utf-8")
     with pytest.raises(ValueError, match="twice"):
         population.from_file(str(f))
 
@@ -158,7 +158,7 @@ def test_api_cli_and_mcp(runtime, outage, tmp_path, monkeypatch, capsys):
     assert "lower bound" in m["meaning"]
 
     pop = tmp_path / "people.jsonl"
-    pop.write_text("\n".join(json.dumps(p) for p in PEOPLE))
+    pop.write_text("\n".join(json.dumps(p) for p in PEOPLE), encoding="utf-8")
     key = runtime.config.trusted_keys[0]
     for name, value in (("FLAGTRAIL_DATA_DIR", str(runtime.config.data_dir)),
                         ("FLAGTRAIL_TRUSTED_KEYS", key), ("FLAGTRAIL_ORIGIN", runtime.ledger.origin)):

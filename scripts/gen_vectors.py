@@ -10,6 +10,12 @@ from flagtrail.ledger.canonical import canonicalize
 OUT = Path(__file__).resolve().parent.parent / "tests" / "vectors"
 
 
+def _save(name: str, vectors: object) -> None:
+    """LF line endings and UTF-8 on every OS, so the files are the same bytes everywhere."""
+    text = json.dumps(vectors, indent=2, ensure_ascii=False) + "\n"
+    (OUT / f"{name}.json").write_text(text, encoding="utf-8", newline="")
+
+
 def deterministic_signer() -> Signer:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -43,40 +49,40 @@ def main() -> None:
             "consistency": [consistency_bundle(ledger, checkpoints[i]) for i in range(len(checkpoints))],
         }
         ledger.close()
-    (OUT / "ledger.json").write_text(json.dumps(vectors, indent=2, ensure_ascii=False) + "\n")
+    _save("ledger", vectors)
     canon = [{"input": v, "canonical": canonicalize(v).decode()} for v in [
         {"b": 1, "a": [True, None, "x"]}, 1e21, 1e-7, 0.1 + 0.2, -0.0, 100.0, "€\n\"\\",
         {"€": 1, "\r": 2, "1": 3, "\U0001f600": 4, "\u0080": 5, "ö": 6, "דּ": 7},
     ]]
-    (OUT / "canonical.json").write_text(json.dumps(canon, indent=2, ensure_ascii=False) + "\n")
+    _save("canonical", canon)
     from gen_vectors_v2 import disclosure_vectors
     with tempfile.TemporaryDirectory() as tmp:
         v2 = disclosure_vectors(signer, Path(tmp))
-    (OUT / "disclosure.json").write_text(json.dumps(v2, indent=2, ensure_ascii=False) + "\n")
+    _save("disclosure", v2)
     from gen_vectors_exp import experiment_vectors
     with tempfile.TemporaryDirectory() as tmp:
         exp = experiment_vectors(signer, Path(tmp))
-    (OUT / "experiment.json").write_text(json.dumps(exp, indent=2, ensure_ascii=False) + "\n")
+    _save("experiment", exp)
     from gen_vectors_receipt import receipt_vectors
     with tempfile.TemporaryDirectory() as tmp:
         rec = receipt_vectors(signer, Path(tmp))
-    (OUT / "receipt.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+    _save("receipt", rec)
     from gen_vectors_pm import postmortem_vectors
     with tempfile.TemporaryDirectory() as tmp:
         pm = postmortem_vectors(signer, Path(tmp))
-    (OUT / "postmortem.json").write_text(json.dumps(pm, indent=2, ensure_ascii=False) + "\n")
+    _save("postmortem", pm)
     from gen_vectors_explain import explanation_vectors
     with tempfile.TemporaryDirectory() as tmp:
         ex = explanation_vectors(signer, Path(tmp))
-    (OUT / "explanation.json").write_text(json.dumps(ex, indent=2, ensure_ascii=False) + "\n")
+    _save("explanation", ex)
     from gen_vectors_blast import blast_vectors
     with tempfile.TemporaryDirectory() as tmp:
         br = blast_vectors(signer, Path(tmp))
-    (OUT / "blast.json").write_text(json.dumps(br, indent=2, ensure_ascii=False) + "\n")
+    _save("blast", br)
     from gen_vectors_compliance import compliance_vectors
     with tempfile.TemporaryDirectory() as tmp:
         co = compliance_vectors(signer, Path(tmp))
-    (OUT / "compliance.json").write_text(json.dumps(co, indent=2, ensure_ascii=False) + "\n")
+    _save("compliance", co)
     print(f"wrote vectors to {OUT}")
 
 

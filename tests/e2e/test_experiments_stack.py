@@ -56,16 +56,16 @@ def _move(stack: Stack, xid: int, action: str, status: str) -> None:
 def _verdicts(stack: Stack, tmp: Path, experiment: str) -> tuple[Any, Any]:
     size = stack.size()
     stack.wait_for("the run to be signed", lambda: checkpoint_size() >= size)
-    (tmp / "x.json").write_text(in_flagtrail("flagtrail", "experiment", ENV, experiment).stdout)
+    (tmp / "x.json").write_text(in_flagtrail("flagtrail", "experiment", ENV, experiment).stdout, encoding="utf-8")
     key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
     py = subprocess.run(["uv", "run", "flagtrail", "check", str(tmp / "x.json"), "--key", key,
                          "--origin", ORIGIN, "--experiment", experiment], cwd=ROOT,
-                        capture_output=True, text=True)
+                        capture_output=True, encoding="utf-8")
     cli = ROOT / "js/dist/cli.js"
     js = None
     if cli.exists() and shutil.which("node") is not None:
         js = subprocess.run(["node", str(cli), str(tmp / "x.json"), "--key", key, "--origin", ORIGIN,
-                             "--experiment", experiment], capture_output=True, text=True)
+                             "--experiment", experiment], capture_output=True, encoding="utf-8")
     return py, js
 
 
@@ -81,7 +81,7 @@ def test_an_experiment_run_by_the_book_is_clean(stack: Stack, tmp_path: Path) ->
     assert '"blue" 50% / "green" 50%' in py.stdout
     assert js is None or (js.returncode == 0 and "✓ CLEAN" in js.stdout), js and js.stdout
     for private in ("admin@flagtrail.demo", "maintenance_mode", "Production"):
-        assert private not in (tmp_path / "x.json").read_text(), private
+        assert private not in (tmp_path / "x.json").read_text(encoding="utf-8"), private
 
 
 @pytest.mark.parametrize("edit", ["UPDATE experimentation_experiment SET hypothesis = "

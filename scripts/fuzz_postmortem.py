@@ -80,7 +80,7 @@ def main(rounds: int) -> int:
             cases.append({"bundle": b, "result": verify_postmortem(json.loads(json.dumps(b)), key)})
         except ProofError:
             cases.append({"bundle": b, "error": True})
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
         json.dump({"verifier": v["verifier"], "cases": cases}, f)
     errors = sum("error" in c for c in cases)
     incomplete = sum("result" in c and not c["result"]["complete"] for c in cases)

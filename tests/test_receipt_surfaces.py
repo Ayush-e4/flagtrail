@@ -62,7 +62,7 @@ def test_the_cli_makes_and_checks_a_receipt(runtime, tmp_path, monkeypatch, caps
     out = tmp_path / "r.json"
     assert cli(["receipt", "Development", FLAG, "user-3", "--at", at, "--trait", "seats=50",
                 "--trait", "plan=free", "-o", str(out)]) == 0
-    assert json.loads(out.read_text())["identity"]["traits"] == {"seats": 50, "plan": "free"}
+    assert json.loads(out.read_text(encoding="utf-8"))["identity"]["traits"] == {"seats": 50, "plan": "free"}
     capsys.readouterr()
     assert cli(["check", str(out), "--identity", "user-3", "--flag", FLAG]) == 0
     text = capsys.readouterr().out

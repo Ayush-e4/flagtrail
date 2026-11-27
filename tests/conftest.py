@@ -23,8 +23,8 @@ class FakeFlagsmith:
 
     def __init__(self) -> None:
         self.docs = {
-            "dev-key": json.loads((FIX / "document_development.json").read_text()),
-            "prod-key": json.loads((FIX / "document_production.json").read_text()),
+            "dev-key": json.loads((FIX / "document_development.json").read_text(encoding="utf-8")),
+            "prod-key": json.loads((FIX / "document_production.json").read_text(encoding="utf-8")),
         }
         self.envs = [Environment(1, "Development", "dev-key", 1, "Explore Project"),
                      Environment(2, "Production", "prod-key", 1, "Explore Project")]

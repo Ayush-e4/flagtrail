@@ -62,7 +62,7 @@ def test_origin_removed_with_entries_is_tampering(trail):
 
 def test_junk_anchor_file_is_critical_and_good_files_still_checked(trail):
     ledger, _, anchor, _ = trail
-    (anchor.path / "zzz.checkpoint").write_text("garbage")
+    (anchor.path / "zzz.checkpoint").write_text("garbage", encoding="utf-8")
     ledger.store.execute("UPDATE entries SET body = body || ' ' WHERE seq = 2")
     found = critical(run(trail))
     assert "CHECKPOINT_FORGED" in found and "ENTRY_MODIFIED" in found
@@ -74,7 +74,7 @@ def test_junk_anchor_file_is_critical_and_good_files_still_checked(trail):
 def test_anchor_name_content_mismatch_is_forged(trail):
     _, _, anchor, _ = trail
     files = sorted(anchor.path.glob("*.checkpoint"))
-    files[0].write_text(files[-1].read_text())  # older name, newer content
+    files[0].write_bytes(files[-1].read_bytes())  # older name, newer content
     assert "CHECKPOINT_FORGED" in critical(run(trail))
 
 
@@ -143,6 +143,7 @@ def test_swapped_key_refuses_to_start(tmp_path):
         Runtime.build(cfg)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no mode bits; see the ACL test below")
 def test_file_modes_and_loose_key_refused(tmp_path):
     cfg = Config(data_dir=tmp_path / "d", key_file=tmp_path / "d" / "k", origin=ORIGIN)
     init_trail(cfg, ORIGIN)
@@ -154,6 +155,32 @@ def test_file_modes_and_loose_key_refused(tmp_path):
     os.chmod(cfg.key_file, 0o644)
     with pytest.raises(PermissionError):
         load_signer(None, cfg.key_file)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ACLs")
+def test_windows_key_is_limited_to_its_owner(tmp_path):
+    import subprocess
+
+    cfg = Config(data_dir=tmp_path / "d", key_file=tmp_path / "d" / "k", origin=ORIGIN)
+    init_trail(cfg, ORIGIN)
+    acl = subprocess.run(["icacls", str(cfg.key_file)], capture_output=True, encoding="utf-8",
+                         errors="replace", check=True).stdout
+    assert acl.count(":(") == 1, acl  # one entry: the current account...
+    assert "(I)" not in acl and "(F)" in acl, acl  # ...not inherited, full control
+    assert load_signer(None, cfg.key_file).verifier()  # and it still loads
+
+
+@pytest.mark.skipif(not hasattr(os, "symlink"), reason="no symlinks")
+def test_key_symlink_refused(tmp_path):
+    key = tmp_path / "k"
+    create_signer(key, "t")
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(key)
+    except OSError:
+        pytest.skip("creating symlinks needs Developer Mode or admin rights on Windows")
+    with pytest.raises(PermissionError, match="symlink"):
+        load_signer(None, link)
 
 
 def test_watcher_blocks_sealing_after_tampering(runtime):

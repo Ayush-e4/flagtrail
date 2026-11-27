@@ -34,7 +34,7 @@ QUIET = float(os.environ.get("E2E_QUIET_SECONDS", "15"))  # how long "no alert" 
 
 
 def compose(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["docker", "compose", *args], cwd=ROOT, capture_output=True, text=True,
+    return subprocess.run(["docker", "compose", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
                           check=check)
 
 
@@ -186,7 +186,7 @@ def test_database_edit_covered_by_forged_webhook_is_caught(stack: Stack) -> None
     env, feature = stack.envs["Development"], stack.features["maintenance_mode"]
     fs = stack.v1_state("Development", "maintenance_mode")
     sql(f"UPDATE features_featurestate SET enabled = NOT enabled WHERE id = {int(fs['id'])}")
-    event = json.loads((ROOT / "tests/fixtures/webhook_flag_updated.json").read_text())
+    event = json.loads((ROOT / "tests/fixtures/webhook_flag_updated.json").read_text(encoding="utf-8"))
     data = event["data"]
     data["changed_by"] = "admin@flagtrail.demo"
     data["timestamp"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -207,14 +207,14 @@ def test_remote_witness_follows_the_live_log(stack: Stack, tmp_path: Path) -> No
     key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
     cmd = ["uv", "run", "flagtrail", "witness", "--url", FLAGTRAIL, "--state", str(tmp_path / "w"),
            "--key", key, "--origin", "demo.flagtrail.local/flagsmith"]
-    first = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    first = subprocess.run(cmd, cwd=ROOT, capture_output=True, encoding="utf-8")
     assert first.returncode == 0 and "FIRST_SEEN" in first.stdout, first.stdout + first.stderr
     size = stack.size()
     fs = stack.v1_state("Development", "banner_text")
     key_dev = stack.envs["Development"]["api_key"]
     stack.fs("PATCH", f"environments/{key_dev}/featurestates/{fs['id']}/", {"enabled": not fs["enabled"]})
     stack.wait_for("a newer checkpoint", lambda: checkpoint_size() > size)
-    again = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    again = subprocess.run(cmd, cwd=ROOT, capture_output=True, encoding="utf-8")
     assert again.returncode == 0 and "EXTENDED" in again.stdout, again.stdout + again.stderr
 
 
@@ -222,13 +222,13 @@ def test_trail_verifies_and_proofs_check_offline(stack: Stack, tmp_path: Path) -
     assert in_flagtrail("flagtrail", "verify", check=False).returncode == 0
     seq = next(e["seq"] for e in stack.since(0) if e["kind"] == "flagsmith.flag" and e["sealed"])
     proof = in_flagtrail("flagtrail", "prove", str(seq)).stdout
-    (tmp_path / "proof.json").write_text(proof)
+    (tmp_path / "proof.json").write_text(proof, encoding="utf-8")
     key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()  # pinned, not what the API says
     cli = ROOT / "js/dist/cli.js"
     if not cli.exists() or shutil.which("node") is None:
         pytest.skip("JS verifier not built")
     out = subprocess.run(["node", str(cli), str(tmp_path / "proof.json"), "--key", key,
-                          "--origin", "demo.flagtrail.local/flagsmith"], capture_output=True, text=True)
+                          "--origin", "demo.flagtrail.local/flagsmith"], capture_output=True, encoding="utf-8")
     assert out.returncode == 0, out.stdout + out.stderr
 
 
@@ -249,17 +249,17 @@ def test_attestation_proves_one_flag_and_nothing_else(stack: Stack, tmp_path: Pa
                           "--from", start_time).stdout
     for private in ("admin@flagtrail.demo", "maintenance_mode", "banner_text", "Production"):
         assert private not in bundle, private  # other flags, environments and actors stay hidden
-    (tmp_path / "attestation.json").write_text(bundle)
+    (tmp_path / "attestation.json").write_text(bundle, encoding="utf-8")
     key = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
     out = subprocess.run(["uv", "run", "flagtrail", "check", str(tmp_path / "attestation.json"),
                           "--key", key, "--origin", "demo.flagtrail.local/flagsmith"],
-                         cwd=ROOT, capture_output=True, text=True)
+                         cwd=ROOT, capture_output=True, encoding="utf-8")
     assert out.returncode == 0 and "✓ complete" in out.stdout, out.stdout + out.stderr
     assert out.stdout.count('"enabled"') >= 3  # the state before, and both changes
     cli = ROOT / "js/dist/cli.js"
     if cli.exists() and shutil.which("node") is not None:
         js = subprocess.run(["node", str(cli), str(tmp_path / "attestation.json"), "--key", key,
-                             "--origin", "demo.flagtrail.local/flagsmith"], capture_output=True, text=True)
+                             "--origin", "demo.flagtrail.local/flagsmith"], capture_output=True, encoding="utf-8")
         assert js.returncode == 0 and "✓ complete" in js.stdout, js.stdout + js.stderr
 
 

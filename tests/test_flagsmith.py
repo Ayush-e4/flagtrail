@@ -46,7 +46,7 @@ def test_signature_from_other_secret_rejected():
 
 def test_real_captured_signature_verifies():
     # Exactly as delivered by Flagsmith 2.294 to our local receiver.
-    log_line = json.loads((FIX.parent.parent / "tests" / "fixtures" / "captured_hook.json").read_text())
+    log_line = json.loads((FIX.parent.parent / "tests" / "fixtures" / "captured_hook.json").read_text(encoding="utf-8"))
     webhooks.verify_signature(log_line["body"].encode(), log_line["sig"], SECRET)
 
 
