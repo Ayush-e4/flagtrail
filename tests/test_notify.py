@@ -17,7 +17,16 @@ from conftest import flag_webhook, signed
 from flagtrail.alerts import Alert, Alerter
 from flagtrail.cli import main as cli
 from flagtrail.config import Config
-from flagtrail.notify import Email, Message, Notifier, Slack, Telegram, Webhook, channels_from
+from flagtrail.notify import (
+    Email,
+    Message,
+    Notifier,
+    PagerDuty,
+    Slack,
+    Telegram,
+    Webhook,
+    channels_from,
+)
 
 
 class Capture:
@@ -181,3 +190,30 @@ def test_config_and_cli(capture, monkeypatch, capsys):
     monkeypatch.setenv("FLAGTRAIL_SLACK_WEBHOOK", capture.url)
     with pytest.raises(ValueError, match="unknown severity"):
         channels_from(Config.from_env())
+
+
+def test_pagerduty(capture, monkeypatch, caplog):
+    pd = PagerDuty("pagerduty", "critical", routing_key="R0UTING", api=capture.url + "/v2/enqueue")
+    n = Notifier([pd], backoff=())
+    n.send(Message("change", "info", "admin changed Shop / Production"))  # the feed never pages
+    n.send(HOSTILE)
+    n.send(HOSTILE)  # resent: same dedup key, PagerDuty keeps one incident
+    n.drain()
+    assert len(capture.posts) == 2
+    path, event = capture.posts[0]
+    assert path == "/v2/enqueue" and event["routing_key"] == "R0UTING"
+    assert event["event_action"] == "trigger" and event["dedup_key"] == "flagtrail-SILENT_CHANGE-41"
+    assert capture.posts[1][1]["dedup_key"] == event["dedup_key"]
+    p = event["payload"]
+    assert p["severity"] == "critical" and p["component"] == "Shop / Production"
+    assert "\n" not in p["summary"] and p["summary"].startswith("<!channel>")
+    assert p["custom_details"]["check_it"] == "flagtrail prove 41"
+    assert event["links"][0]["href"] == "https://ft.example/#entry-41"
+    caplog.set_level(logging.ERROR)
+    down = PagerDuty("pagerduty", "critical", routing_key="R0UTING", api="http://127.0.0.1:9/x")
+    assert Notifier([down], backoff=()).check(HOSTILE)["pagerduty"].startswith("pagerduty:")
+    assert "R0UTING" not in caplog.text
+    monkeypatch.setenv("FLAGTRAIL_PAGERDUTY_ROUTING_KEY", "R0UTING")
+    chans = {c.name: c for c in channels_from(Config.from_env())}
+    assert chans["pagerduty"].min_severity == "critical"
+    assert "R0UTING" not in repr(Config.from_env()) and "R0UTING" not in repr(chans["pagerduty"])

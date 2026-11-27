@@ -1,4 +1,4 @@
-"""Chat and webhook channels: Slack, Telegram and a generic JSON webhook.
+"""Chat, paging and webhook channels: Slack, Telegram, PagerDuty and a generic webhook.
 
 Each renders a Message in its own format, escaping the untrusted parts, and
 delivers it. A channel's secret is part of its URL (a Slack webhook's path, a
@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import html
 import urllib.error
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..http import post_json
-from ..sanitize import clip, slack, term
+from ..sanitize import clip, oneline, slack, term
 from .message import LEVELS, Message
 
 
@@ -108,6 +108,37 @@ class Telegram(Channel):
         _post("telegram", f"{self.api.rstrip('/')}/bot{self.token}/sendMessage",
               {"chat_id": self.chat_id, "text": self.render(msg), "parse_mode": "HTML",
                "disable_web_page_preview": True}, timeout)
+
+
+PD_SEVERITY = {"critical": "critical", "warning": "warning", "info": "info"}
+
+
+@dataclass
+class PagerDuty(Channel):
+    """Events API v2: a trigger per alert, deduplicated by its entry, so a retry (or a
+    restart that resends) never pages twice."""
+    routing_key: str = field(default="", repr=False)
+    api: str = "https://events.pagerduty.com/v2/enqueue"
+
+    def render(self, msg: Message) -> dict[str, Any]:
+        details: dict[str, Any] = {k: v for k, v in (
+            ("environment", msg.environment), ("made_by", msg.actor), ("changes", msg.changes),
+            ("more_changes", msg.more or None), ("signed_log_entry", msg.seq),
+            ("check_it", msg.proof), ("detail", term(msg.detail, 2000) or None)) if v}
+        which = msg.seq if msg.seq is not None else oneline(msg.title, 200)
+        event: dict[str, Any] = {
+            "routing_key": self.routing_key, "event_action": "trigger",
+            "dedup_key": f"flagtrail-{msg.code or msg.kind}-{which}",
+            "payload": {"summary": oneline(msg.title, 1000), "source": "flagtrail",
+                        "severity": PD_SEVERITY[msg.severity], "component": msg.environment,
+                        "class": msg.code or msg.kind, "custom_details": details},
+        }
+        if msg.link:
+            event["links"] = [{"href": msg.link, "text": "Open in flagtrail"}]
+        return event
+
+    def deliver(self, msg: Message, timeout: float) -> None:
+        _post("pagerduty", self.api, self.render(msg), timeout)
 
 
 @dataclass

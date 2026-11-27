@@ -10,7 +10,8 @@ from pathlib import Path
 # Not the signing key: FLAGTRAIL_KEY_FILE loads it with ownership and permission checks.
 SECRET_NAMES = frozenset({"FLAGSMITH_TOKEN", "FLAGSMITH_DATABASE_URL", "WEBHOOK_SECRET",
                           "API_TOKEN", "WEBHOOK_ANCHOR", "SLACK_WEBHOOK", "ALERT_WEBHOOK",
-                          "TRUSTED_KEYS", "TELEGRAM_BOT_TOKEN", "SMTP_PASSWORD"})
+                          "TRUSTED_KEYS", "TELEGRAM_BOT_TOKEN", "SMTP_PASSWORD",
+                          "PAGERDUTY_ROUTING_KEY"})
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -65,6 +66,9 @@ class Config:
     smtp_from: str | None = None
     smtp_tls: str = "starttls"
     email_to: list[str] = field(default_factory=list)
+    pagerduty_routing_key: str | None = field(default=None, repr=False)
+    pagerduty_api: str = "https://events.pagerduty.com/v2/enqueue"
+    pagerduty_min: str | None = None
     slack_min: str | None = None  # lowest severity each channel gets: info, warning, critical
     telegram_min: str | None = None
     email_min: str | None = None
@@ -106,6 +110,8 @@ class Config:
             smtp_user=_env("SMTP_USER"), smtp_password=_env("SMTP_PASSWORD"),
             smtp_from=_env("SMTP_FROM"), smtp_tls=_env("SMTP_TLS", "starttls") or "starttls",
             email_to=_split(_env("EMAIL_TO")),
+            pagerduty_routing_key=_env("PAGERDUTY_ROUTING_KEY"), pagerduty_min=_env("PAGERDUTY_MIN"),
+            pagerduty_api=_env("PAGERDUTY_API") or "https://events.pagerduty.com/v2/enqueue",
             slack_min=_env("SLACK_MIN"), telegram_min=_env("TELEGRAM_MIN"),
             email_min=_env("EMAIL_MIN"), webhook_min=_env("WEBHOOK_MIN"),
             trusted_keys=_split(_env("TRUSTED_KEYS")),

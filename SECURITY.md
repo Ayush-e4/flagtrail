@@ -197,11 +197,12 @@ plan around them.
   the operator supplies. The proof shows what each stated identity was served,
   not that the population is everyone. Its `-o` file lists the population, so
   share the counts rather than the file where that matters.
-- **Notifications leave the trail.** Slack, Telegram, email and webhook messages
+- **Notifications leave the trail.** Slack, Telegram, email, PagerDuty and webhook messages
   carry the changes, who made them (people's emails) and alert details to those
   services, so pick channels you'd trust with an audit log. The change feed
   (`info`) sends every reported change. Channel secrets are part of URLs (a Slack
-  webhook path, a Telegram bot token), so failures log only the channel's name.
+  webhook path, a Telegram bot token) or bodies (a PagerDuty routing key), so failures
+  log only the channel's name.
   Email uses STARTTLS by default and refuses to send without it. `FLAGTRAIL_SMTP_TLS=none`
   is for a local relay only. A message isn't proof. It names the entry (`flagtrail
   prove N`) that is.

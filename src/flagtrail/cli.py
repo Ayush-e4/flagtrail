@@ -155,9 +155,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(fn=cmd.witness)
 
     s = sub.add_parser("notify", help="send a test notification to every configured channel "
-                       "(Slack, Telegram, email, webhook)")
+                       "(Slack, Telegram, email, PagerDuty, webhook)")
     s.add_argument("action", choices=["test"])
-    s.add_argument("--channel", choices=["slack", "telegram", "email", "webhook"])
+    s.add_argument("--channel", choices=["slack", "telegram", "email", "pagerduty", "webhook"])
     s.set_defaults(fn=cli_notify.notify)
 
     s = sub.add_parser("mcp", help="MCP server (stdio) for AI agents: read-only questions and "

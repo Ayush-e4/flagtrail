@@ -115,8 +115,8 @@ TypeScript agree on it byte for byte, checked by shared test vectors.
 
 ## Hear about it as it happens
 
-flagtrail tells people the moment something happens, on Slack, Telegram, email or
-any webhook. Every message carries what changed (before → after), who did it, and
+flagtrail tells people the moment something happens, on Slack, Telegram, email,
+PagerDuty or any webhook. Every message carries what changed (before → after), who did it, and
 the signed log entry that proves it:
 
 ```text
@@ -137,9 +137,10 @@ Production"). Against that feed, the one change nobody reported stands out.
 | Slack | `FLAGTRAIL_SLACK_WEBHOOK` (an incoming-webhook URL) | `warning` |
 | Telegram | `FLAGTRAIL_TELEGRAM_BOT_TOKEN` (from @BotFather), `FLAGTRAIL_TELEGRAM_CHAT_ID` | `warning` |
 | Email | `FLAGTRAIL_SMTP_HOST`, `_PORT` (587), `_USER`, `_PASSWORD`, `_FROM`, `_TLS` (`starttls`, `ssl` or `none`), `FLAGTRAIL_EMAIL_TO` (comma-separated) | `critical` |
+| PagerDuty | `FLAGTRAIL_PAGERDUTY_ROUTING_KEY` (an Events API v2 integration key): pages whoever is on call, one incident per alert | `critical` |
 | Webhook | `FLAGTRAIL_ALERT_WEBHOOK` (JSON: kind, code, severity, environment, actor, changes, seq, link) | `info` |
 
-`FLAGTRAIL_<CHANNEL>_MIN` (`SLACK`, `TELEGRAM`, `EMAIL`, `WEBHOOK`) sets the
+`FLAGTRAIL_<CHANNEL>_MIN` (`SLACK`, `TELEGRAM`, `EMAIL`, `PAGERDUTY`, `WEBHOOK`) sets the
 minimum to `info`, `warning` or `critical`. Run `flagtrail notify test` to send a sample
 alert to every configured channel and see which ones work.
 
@@ -205,7 +206,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail receipt <env> <flag> <identity> --at …` | Prove what one identity was served, and why, revealing no one else |
 | `flagtrail export --from … --to …` | Evidence pack for auditors that verifies offline |
 | `flagtrail witness --url … --state F` | Check a running flagtrail only ever appends; exit 1 on rollback or rewrite |
-| `flagtrail notify test [--channel C]` | Send a sample alert to every configured channel (Slack, Telegram, email, webhook) |
+| `flagtrail notify test [--channel C]` | Send a sample alert to every configured channel (Slack, Telegram, email, PagerDuty, webhook) |
 | `flagtrail attack [name]` | Run a demo attack on a copy of the trail |
 | `flagtrail mcp` | MCP server for AI agents |
 

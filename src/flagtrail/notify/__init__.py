@@ -1,4 +1,4 @@
-"""Notifications: Slack, Telegram, email and a generic webhook, each with its own
+"""Notifications: Slack, Telegram, email, PagerDuty and a generic webhook, each with its own
 minimum severity.
 
 One worker thread delivers messages in the order they were raised (a change, then
@@ -17,11 +17,11 @@ from collections.abc import Sequence
 from typing import Any
 
 from ..sanitize import oneline
-from .channels import Channel, DeliveryError, Slack, Telegram, Webhook
+from .channels import Channel, DeliveryError, PagerDuty, Slack, Telegram, Webhook
 from .email import Email
 from .message import Message, changes_of, level, link
 
-__all__ = ["Channel", "Email", "Message", "Notifier", "Slack", "Telegram", "Webhook",
+__all__ = ["Channel", "Email", "Message", "Notifier", "PagerDuty", "Slack", "Telegram", "Webhook",
            "changes_of", "channels_from", "level", "link"]
 
 log = logging.getLogger("flagtrail.notify")
@@ -101,6 +101,9 @@ def channels_from(cfg: Any) -> list[Channel]:
                          port=cfg.smtp_port, sender=cfg.smtp_from or f"flagtrail@{cfg.smtp_host}",
                          to=cfg.email_to, user=cfg.smtp_user, password=cfg.smtp_password,
                          tls=cfg.smtp_tls))
+    if cfg.pagerduty_routing_key:  # pages a person: critical only unless told otherwise
+        out.append(PagerDuty("pagerduty", level(cfg.pagerduty_min, "critical"),
+                             routing_key=cfg.pagerduty_routing_key, api=cfg.pagerduty_api))
     if cfg.alert_webhook:
         out.append(Webhook("webhook", level(cfg.webhook_min, "info"), url=cfg.alert_webhook))
     return out

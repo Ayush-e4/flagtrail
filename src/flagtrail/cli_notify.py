@@ -9,7 +9,7 @@ from .notify import Message, Notifier, channels_from, link
 
 SETUP = ("no notification channel is configured. Set any of: FLAGTRAIL_SLACK_WEBHOOK; "
          "FLAGTRAIL_TELEGRAM_BOT_TOKEN and FLAGTRAIL_TELEGRAM_CHAT_ID; FLAGTRAIL_SMTP_HOST and "
-         "FLAGTRAIL_EMAIL_TO; FLAGTRAIL_ALERT_WEBHOOK")
+         "FLAGTRAIL_EMAIL_TO; FLAGTRAIL_PAGERDUTY_ROUTING_KEY; FLAGTRAIL_ALERT_WEBHOOK")
 
 
 def sample(dashboard: str | None) -> Message:
