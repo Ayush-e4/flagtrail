@@ -45,7 +45,7 @@ def change_line(c: dict[str, Any]) -> str:
 
 @dataclass
 class Message:
-    kind: str  # "alert" | "change"
+    kind: str  # "alert" | "change" | "explanation"
     severity: str  # info | warning | critical
     title: str
     detail: str = ""
@@ -59,7 +59,8 @@ class Message:
 
     @property
     def icon(self) -> str:
-        return "📝" if self.kind == "change" else ICONS.get(self.severity, "ℹ️")
+        kinds = {"change": "📝", "explanation": "💬"}
+        return kinds.get(self.kind) or ICONS.get(self.severity, "ℹ️")
 
     @property
     def proof(self) -> str | None:

@@ -65,6 +65,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         pm = postmortem_vectors(signer, Path(tmp))
     (OUT / "postmortem.json").write_text(json.dumps(pm, indent=2, ensure_ascii=False) + "\n")
+    from gen_vectors_explain import explanation_vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        ex = explanation_vectors(signer, Path(tmp))
+    (OUT / "explanation.json").write_text(json.dumps(ex, indent=2, ensure_ascii=False) + "\n")
     from gen_vectors_blast import blast_vectors
     with tempfile.TemporaryDirectory() as tmp:
         br = blast_vectors(signer, Path(tmp))

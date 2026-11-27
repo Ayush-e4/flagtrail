@@ -537,7 +537,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -573,6 +574,7 @@
               3
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "alice@example.com"
             ],
@@ -595,6 +597,7 @@
               7
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "ci-bot"
             ],
@@ -617,6 +620,7 @@
               10
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": "unknown"
           },
@@ -637,6 +641,7 @@
             "alerts": [
               14
             ],
+            "explanations": [],
             "actors": [],
             "attribution": null
           }
@@ -1158,7 +1163,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -1453,7 +1459,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -1632,7 +1639,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -1804,7 +1812,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -1840,6 +1849,7 @@
               3
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "alice@example.com"
             ],
@@ -1862,6 +1872,7 @@
               7
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "ci-bot"
             ],
@@ -1884,6 +1895,7 @@
               10
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": "unknown"
           },
@@ -1904,6 +1916,7 @@
             "alerts": [
               14
             ],
+            "explanations": [],
             "actors": [],
             "attribution": null
           }
@@ -2425,7 +2438,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -2720,7 +2734,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -2899,7 +2914,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -3071,7 +3087,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -3107,6 +3124,7 @@
               3
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "alice@example.com"
             ],
@@ -3129,6 +3147,7 @@
               7
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "ci-bot"
             ],
@@ -3151,6 +3170,7 @@
               10
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": "unknown"
           },
@@ -3171,6 +3191,7 @@
             "alerts": [
               14
             ],
+            "explanations": [],
             "actors": [],
             "attribution": null
           }
@@ -3692,7 +3713,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -3987,7 +4009,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -4166,7 +4189,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -4338,7 +4362,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -4375,6 +4400,7 @@
               3
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "alice@example.com"
             ],
@@ -4397,6 +4423,7 @@
               7
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "ci-bot"
             ],
@@ -4419,6 +4446,7 @@
               10
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": "unknown"
           },
@@ -4439,6 +4467,7 @@
             "alerts": [
               14
             ],
+            "explanations": [],
             "actors": [],
             "attribution": null
           }
@@ -5146,7 +5175,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -5182,6 +5212,7 @@
               7
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "ci-bot"
             ],
@@ -5204,6 +5235,7 @@
               10
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": "unknown"
           }
@@ -5735,7 +5767,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -5769,6 +5802,7 @@
             "verdict": "unexplained",
             "reported_by": [],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": null
           }
@@ -6162,7 +6196,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -6457,7 +6492,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -6636,7 +6672,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -6808,7 +6845,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -6845,6 +6883,7 @@
               4
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "alice@example.com"
             ],
@@ -6867,6 +6906,7 @@
               7
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [
               "ci-bot"
             ],
@@ -6889,6 +6929,7 @@
               10
             ],
             "alerts": [],
+            "explanations": [],
             "actors": [],
             "attribution": "unknown"
           },
@@ -6909,6 +6950,7 @@
             "alerts": [
               14
             ],
+            "explanations": [],
             "actors": [],
             "attribution": null
           }
@@ -7438,7 +7480,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -7617,7 +7660,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -7789,7 +7833,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -7975,7 +8020,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -8154,7 +8200,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -8449,7 +8496,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -8684,7 +8732,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -8933,7 +8982,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -9228,7 +9278,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -9407,7 +9458,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -9669,7 +9721,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -9964,7 +10017,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -10143,7 +10197,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -10315,7 +10370,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -10565,7 +10621,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -10860,7 +10917,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -11039,7 +11097,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -11211,7 +11270,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -11460,7 +11520,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -11755,7 +11816,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -11934,7 +11996,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -12106,7 +12169,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -12440,7 +12504,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },
@@ -12689,7 +12754,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -12984,7 +13050,8 @@
                   "oC5lwyBBeK6R4rS/sPRHXP7EFQc1mtimcAzfIBbiAFU="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -13163,7 +13230,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           },
           {
             "format": "flagtrail-postmortem-v1",
@@ -13335,7 +13403,8 @@
                   "zY3o5tQlBhUIqTZRLhdSrk5hNZeMDBK6CupJ5ELidJY="
                 ]
               }
-            ]
+            ],
+            "explanations": []
           }
         ]
       },

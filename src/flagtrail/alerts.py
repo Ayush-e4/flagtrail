@@ -56,6 +56,17 @@ class Alerter:
             environment=environment, actor=who, seq=seq, changes=lines, more=more,
             link=link(self.dashboard_url, seq)))
 
+    def explained(self, environment: str, by: str, verified: bool, text: str,
+                  changes: list[dict[str, Any]], seq: int, about: int) -> None:
+        """Someone explained a change nobody reported (severity info)."""
+        lines, more = changes_of(changes)
+        who = by if verified else f"{by} (unverified)"
+        about_it = "\n".join(f"  - {x}" for x in lines) + (f"\n  …and {more} more" if more else "")
+        self.notifier.send(Message(  # the words go in detail, which every channel shows
+            "explanation", "info", f"{who} explained a change to {environment}",
+            f"“{text}”\n\nThe change (snapshot #{about}):\n{about_it}", code="EXPLAINED",
+            environment=environment, actor=who, seq=seq, link=link(self.dashboard_url, about)))
+
 
 def change_feed(rec: Any, env_id: int, reports: list[Any], changes: list[dict[str, Any]],
                 seq: int) -> None:
