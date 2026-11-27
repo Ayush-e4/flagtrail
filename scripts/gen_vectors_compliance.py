@@ -94,4 +94,5 @@ def compliance_vectors(signer: Signer, tmp: Path) -> dict[str, Any]:
         _case("other_environment", _edit(split, lambda b: b["parts"].append(dev["parts"][0])), key),
         _case("not_a_report", _edit(split, lambda b: b.update(format="x")), key),
     ]
+    ledger.close()  # Windows can't delete the temp directory while the database is open
     return {"origin": ORIGIN, "verifier": key.encode(), "cases": cases}
