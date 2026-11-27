@@ -41,10 +41,11 @@ SILENT = "checkout_button"
 @pytest.fixture(scope="module")
 def browser(stack: Stack) -> Iterator[Any]:
     if not (EXT / "vendor" / "flagtrail.js").is_file():
-        if not shutil.which("npm"):
+        npm = shutil.which("npm")  # the full path: on Windows it is npm.cmd
+        if not npm:
             pytest.skip("npm is needed to build the extension")
-        subprocess.run(["npm", "install", "--silent"], cwd=EXT, check=True)
-        subprocess.run(["npm", "run", "build"], cwd=EXT, check=True, capture_output=True)
+        subprocess.run([npm, "install", "--silent"], cwd=EXT, check=True)
+        subprocess.run([npm, "run", "build"], cwd=EXT, check=True, capture_output=True)
     with sync_api.sync_playwright() as p, tempfile.TemporaryDirectory() as profile:
         try:
             ctx = p.chromium.launch_persistent_context(
