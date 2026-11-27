@@ -58,15 +58,15 @@ def test_postmortem_names_the_author_and_the_silent_edit(stack: Stack, tmp_path:
     bundle = in_flagtrail("flagtrail", "postmortem", ENV, "--from", since, "-o", "/tmp/pm.json",
                           check=False)
     assert bundle.returncode == 0 and "**SILENT: nobody reported it**" in bundle.stdout
-    (tmp_path / "pm.json").write_text(in_flagtrail("cat", "/tmp/pm.json").stdout)
+    (tmp_path / "pm.json").write_text(in_flagtrail("cat", "/tmp/pm.json").stdout, encoding="utf-8")
     trusted = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
     py = subprocess.run(["uv", "run", "flagtrail", "check", str(tmp_path / "pm.json"), "--key",
                          trusted, "--origin", ORIGIN, "--env", ENV], cwd=ROOT,
-                        capture_output=True, text=True)
+                        capture_output=True, encoding="utf-8")
     assert py.returncode == 0 and "✓ complete" in py.stdout, py.stdout + py.stderr
     cli = ROOT / "js/dist/cli.js"
     if not cli.exists() or shutil.which("node") is None:
         pytest.skip("JS verifier not built")
     js = subprocess.run(["node", str(cli), str(tmp_path / "pm.json"), "--key", trusted,
-                         "--origin", ORIGIN], capture_output=True, text=True)
+                         "--origin", ORIGIN], capture_output=True, encoding="utf-8")
     assert js.returncode == 0 and "SILENT" in js.stdout, js.stdout + js.stderr

@@ -111,7 +111,7 @@ def test_reconcile_deleted_flagsmith_audit_row(runtime):
     from pathlib import Path
 
     from flagtrail.flagsmith.reconcile import AuditRow
-    body = json.loads((Path(__file__).parent / "fixtures" / "webhook_audit_log_created.json").read_text())
+    body = json.loads((Path(__file__).parent / "fixtures" / "webhook_audit_log_created.json").read_text(encoding="utf-8"))
     body["data"]["created_date"] = now_iso()
     entry = runtime.recorder.ingest_webhook(*signed(body))
     audit_id = entry.data["audit_id"]
@@ -133,7 +133,7 @@ def test_envless_version_event_does_not_hide_other_env_change(runtime):
     from pathlib import Path
     rec, fake = runtime.recorder, runtime.fake
     rec.snapshot_all()
-    body = json.loads((Path(__file__).parent / "fixtures" / "webhook_new_version_published.json").read_text())
+    body = json.loads((Path(__file__).parent / "fixtures" / "webhook_new_version_published.json").read_text(encoding="utf-8"))
     rec.ingest_webhook(*signed(body))  # legit publish of checkout_v2 (no env in payload)
     fake.toggle("dev-key", "checkout_v2")  # attacker edits Development directly
     rec.snapshot_all()

@@ -51,7 +51,7 @@ def _what(c: dict[str, Any]) -> str:
 
 def write_csv(r: dict[str, Any], path: str) -> None:
     """The population of changes, one row each, as auditors sample from."""
-    with open(path, "w", newline="") as f:
+    with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["time_utc", "snapshot", "flag", "change", "verdict", "made_by",
                     "attribution", "reports", "alerts"])

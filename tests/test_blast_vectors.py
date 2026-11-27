@@ -12,7 +12,7 @@ from flagtrail.blast_verify import micros
 from flagtrail.ledger import ProofError, Verifier
 
 ROOT = Path(__file__).resolve().parent.parent
-VECTORS = json.loads((ROOT / "tests" / "vectors" / "blast.json").read_text())
+VECTORS = json.loads((ROOT / "tests" / "vectors" / "blast.json").read_text(encoding="utf-8"))
 BY = {c["name"]: c for c in VECTORS["cases"]}
 
 

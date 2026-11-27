@@ -108,6 +108,21 @@ def test_git_ext_transport_is_refused(tmp_path):
     assert not marker.exists()
 
 
+def test_git_anchor_reads_back_byte_for_byte_under_autocrlf(tmp_path, monkeypatch):
+    """Git for Windows defaults to core.autocrlf=true, which would check a checkpoint
+    out with \\r\\n line endings and make a clean trail look forged."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")  # like a user's global setting
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "core.autocrlf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")
+    repo = tmp_path / "remote-anchor"
+    ledger = Ledger.open(tmp_path / "t.db", origin="t/git", signer=Signer.generate("t"),
+                         anchors=[GitAnchor(repo)])
+    ledger.append("x", {})
+    note = ledger.checkpoint()
+    rec = clone_anchor(str(repo), tmp_path / "clone").newest()
+    assert rec is not None and rec.error is None and rec.text == note
+
+
 def test_verify_reads_git_anchor_back_from_remote(tmp_path, monkeypatch, capsys):
     repo = tmp_path / "remote-anchor"
     (tmp_path / "trail").mkdir()

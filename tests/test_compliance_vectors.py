@@ -11,7 +11,7 @@ from flagtrail.compliance import verify_compliance
 from flagtrail.ledger import ProofError, Verifier
 
 ROOT = Path(__file__).resolve().parent.parent
-VECTORS = json.loads((ROOT / "tests" / "vectors" / "compliance.json").read_text())
+VECTORS = json.loads((ROOT / "tests" / "vectors" / "compliance.json").read_text(encoding="utf-8"))
 
 
 def test_vectors_are_current(tmp_path):

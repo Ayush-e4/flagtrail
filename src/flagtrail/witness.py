@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import locking
 from .ledger import Checkpoint, ProofError, Verifier, WitnessFile, verify_consistency_bundle
 from .ledger.proofs import CONSISTENCY_FORMAT
 
@@ -46,17 +47,12 @@ def _fail(code: str, message: str, size: int | None = None) -> Result:
 def exclusive(state: Path) -> Iterator[None]:
     """One witness run per state file at a time. Without it, a slow run could save an
     older checkpoint over a newer one, and the witness would forget what it saw."""
-    with open(state.with_name(state.name + ".lock"), "a") as fh:
-        try:
-            import fcntl
-        except ImportError:  # pragma: no cover - non-POSIX
-            yield
-            return
-        fcntl.flock(fh, fcntl.LOCK_EX)
+    with open(state.with_name(state.name + ".lock"), "a", encoding="utf-8") as fh:
+        locking.lock(fh)
         try:
             yield
         finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+            locking.unlock(fh)
 
 
 def witness(fetch: Fetch, state: WitnessFile, verifiers: list[Verifier], origin: str) -> Result:

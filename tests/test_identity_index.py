@@ -32,7 +32,7 @@ def _alerts(rt):
 
 
 def test_snapshots_record_the_hashing_keys():
-    doc = json.loads((FIX / "document_development.json").read_text())
+    doc = json.loads((FIX / "document_development.json").read_text(encoding="utf-8"))
     doc["feature_states"][0]["multivariate_feature_state_values"] = [
         {"id": 9, "percentage_allocation": 30, "multivariate_feature_option": {"value": "b"}},
         {"id": 8, "percentage_allocation": 20, "multivariate_feature_option": {"value": "a"}}]
@@ -78,7 +78,7 @@ def test_a_new_override_is_explained_by_its_webhook(recorded):
     doc = recorded.fake.docs["dev-key"]
     doc["identity_overrides"].append({"identifier": "user-77", "identity_features": [
         copy.deepcopy(doc["identity_overrides"][0]["identity_features"][0])]})
-    body = json.loads((FIX / "webhook_flag_updated_identity.json").read_text())
+    body = json.loads((FIX / "webhook_flag_updated_identity.json").read_text(encoding="utf-8"))
     body["data"]["new_state"]["identity_identifier"] = "user-77"
     body["data"]["timestamp"] = now_iso()
     recorded.recorder.ingest_webhook(*signed(body))

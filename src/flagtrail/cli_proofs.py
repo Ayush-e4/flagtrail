@@ -45,7 +45,7 @@ def attest(args: argparse.Namespace) -> int:
 
 
 def check(args: argparse.Namespace) -> int:
-    bundle = json.loads(Path(args.file).read_text())
+    bundle = json.loads(Path(args.file).read_text(encoding="utf-8"))
     keys = _trust(Config.from_env(), args.key)
     origin = _origin(Config.from_env(), args)
     try:

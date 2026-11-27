@@ -129,7 +129,7 @@ def test_api_and_cli(runtime, window, tmp_path, capsys, monkeypatch):
     assert client.get("/api/entries/0/proof", params={"reveal": ["a..b"]}).status_code == 422
 
     out = tmp_path / "a.json"
-    out.write_text(got.text)
+    out.write_text(got.text, encoding="utf-8")
     monkeypatch.setenv("FLAGTRAIL_ORIGIN", runtime.ledger.origin)
     capsys.readouterr()
     assert cli(["check", str(out), "--key", keys[0].encode()]) == 0

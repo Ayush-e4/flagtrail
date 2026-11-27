@@ -72,9 +72,9 @@ def test_the_change_management_report(stack: Stack, tmp_path: Path) -> None:
 
     rows = list(csv.DictReader(io.StringIO(in_flagtrail("cat", "/tmp/co.csv").stdout)))
     assert {"person", "api_key"} <= {row["attribution"] for row in rows}
-    (tmp_path / "co.json").write_text(in_flagtrail("cat", "/tmp/co.json").stdout)
+    (tmp_path / "co.json").write_text(in_flagtrail("cat", "/tmp/co.json").stdout, encoding="utf-8")
     trusted = in_flagtrail("cat", "/secrets/trusted-keys").stdout.strip()
     py = subprocess.run(["uv", "run", "flagtrail", "check", str(tmp_path / "co.json"), "--key",
                          trusted, "--origin", ORIGIN, "--env", ENV], cwd=ROOT,
-                        capture_output=True, text=True)
+                        capture_output=True, encoding="utf-8")
     assert py.returncode == 0 and "# Change-management report" in py.stdout, py.stdout + py.stderr

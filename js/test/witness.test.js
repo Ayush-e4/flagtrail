@@ -51,11 +51,12 @@ test("witness cli: refuses to share a state file with a running witness", async 
   const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
   const dir = mkdtempSync(join(tmpdir(), "ft-witness-"));
   try {
     const state = join(dir, "w");
     writeFileSync(state + ".jslock", "");
-    const cli = new URL("../dist/cli.js", import.meta.url).pathname;
+    const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));  // .pathname breaks on Windows
     const r = spawnSync(process.execPath, [cli, "witness", "--url", "http://127.0.0.1:9", "--state", state,
       "--key", KEY, "--origin", ORIGIN], { encoding: "utf8" });
     assert.equal(r.status, 2);

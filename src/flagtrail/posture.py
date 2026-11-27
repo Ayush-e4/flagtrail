@@ -7,6 +7,7 @@ setup is never silently mistaken for a strong one.
 
 from __future__ import annotations
 
+import os
 import stat
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -73,7 +74,11 @@ def check(cfg: Config) -> list[Issue]:
             "(read-only, see the grants in the docs).")
     if cfg.demo:
         add("DEMO_MODE", "low", "the attack gallery is enabled (FLAGTRAIL_DEMO=1)")
-    if cfg.data_dir.exists() and cfg.data_dir.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+    if os.name == "nt":  # Windows has no mode bits, so the check below would always fire
+        add("PERMISSIONS_UNCHECKED", "medium", "on Windows flagtrail can't check who may read its "
+            "files. `flagtrail init` limits the signing key to your account; keep the key and "
+            f"{cfg.data_dir} in folders only you can open, and check a copied key with icacls.")
+    elif cfg.data_dir.exists() and cfg.data_dir.stat().st_mode & (stat.S_IRWXG | stat.S_IRWXO):
         add("DATA_DIR_SHARED", "medium", f"{cfg.data_dir} is accessible to other users; "
             "run chmod 700 on it")
     return out
