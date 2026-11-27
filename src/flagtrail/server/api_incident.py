@@ -1,4 +1,5 @@
-"""Incident routes: the postmortem of a window, and the blast radius of a flag."""
+"""Incident routes: the postmortem of a window, the blast radius of a flag, and the
+environment as it was at a moment (the time machine)."""
 
 from __future__ import annotations
 
@@ -11,10 +12,11 @@ from fastapi.responses import JSONResponse
 
 from .. import blast as bl
 from .. import postmortem as pm
+from .. import timemachine as tm
 from ..flagsmith import population
 from ..flagsmith.client import FlagsmithError
 from ..ledger.proofs import ProofError
-from ..queries import resolve_environment
+from ..queries import parse_time, resolve_environment
 from ..runtime import Runtime
 
 TEXT = Query(max_length=500)
@@ -74,3 +76,14 @@ def add_incident_routes(app: FastAPI, rt: Runtime, guarded: list[Depends],
             people = population._bounded([population._one(p) for p in identities])
             return bl.blast(rt.ledger, environment, flag, start, end, people, "stated by the caller")
         return answer(make, "blast")
+
+    @app.get("/api/replay", dependencies=guarded)
+    def replay(environment: str = TEXT, at: str = Query(max_length=64)) -> JSONResponse:
+        """The environment document as served at ``at``, from a signed snapshot."""
+        try:
+            return JSONResponse(tm.past(rt.ledger, environment, parse_time(at),
+                                        *rt.ledger.verifiers))
+        except ProofError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc

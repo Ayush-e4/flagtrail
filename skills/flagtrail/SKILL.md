@@ -43,6 +43,7 @@ Without MCP, use the CLI on a host that has the trail, or a copy of it:
 | `flagtrail at <environment> <ISO time>` | What an environment served at that time |
 | `flagtrail diff <environment> <from> [<to>]` | What changed in a window |
 | `flagtrail blast <env> <flag> --last 30m [--population F]` | Blast radius: identities per outcome, and for how long |
+| `flagtrail replay <env> --at T [-o env.json]` | Time machine: serve the environment as it was at T on Flagsmith's SDK API, to reproduce a bug locally |
 | `flagtrail postmortem <env> --last 2h` (or `--from … --to …`) `[-o file]` | The postmortem as Markdown, checked against the signed log; `-o` also writes the proof |
 | `flagtrail show <seq>` | One entry in full |
 | `flagtrail verify` | Whole-trail audit; exit 1 means tampered |

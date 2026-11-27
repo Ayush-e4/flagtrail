@@ -197,6 +197,14 @@ plan around them.
   the operator supplies. The proof shows what each stated identity was served,
   not that the population is everyone. Its `-o` file lists the population, so
   share the counts rather than the file where that matters.
+- **The time machine serves a whole environment.** `flagtrail replay` serves the
+  full past document, including the identifiers of identities with overrides,
+  to anyone who can reach it, with any environment key. It listens on 127.0.0.1
+  unless `--host` says otherwise, writes nothing, and checks the snapshot against
+  the signed log before it starts. `/api/replay` returns the same document to
+  callers of flagtrail's API. In remote evaluation, an environment that hashes
+  identities by Flagsmith's internal id may split percentages differently. Local and
+  offline evaluation are exact, and the command says when this applies.
 - **Experiments are read from the Admin API**, which needs a token with
   environment-admin rights and `EXPERIMENTATION_ENABLED` on the Flagsmith side.
   Without both, snapshots simply hold no experiments.

@@ -154,6 +154,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
 | `flagtrail blast <env> <flag> --last 30m` | Blast radius: how many identities got each outcome of a flag, and for how long, each evaluated from signed snapshots |
+| `flagtrail replay <env> --at …` | Time machine: serve the environment as it was at a moment on Flagsmith's SDK API (or `-o` a document for offline mode), from a signed snapshot, to reproduce a bug |
 | `flagtrail postmortem <env> --last 2h` | The incident write-up as Markdown, every line checked against the signed log; `-o` writes the proof for anyone to check |
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
 | `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
@@ -264,6 +265,36 @@ with today's traits. `--population users.jsonl` (`{"identifier", "traits",
 "key"}` per line) states your own, for instance from your user database. The result
 says which source was used. It shows counts only, though the `-o` proof file
 lists the population. `flagtrail check` and `flagtrail-verify` check it offline.
+
+## Reproduce last night's bug: the time machine
+
+A postmortem says what changed, and a blast radius says who it reached.
+`flagtrail replay` lets you see it happen again. It serves the environment exactly as
+it was at a moment, on Flagsmith's own SDK API:
+
+```console
+flagtrail replay "Demo Shop/Development" --at 2026-11-27T11:09:13Z
+#  ✓ Demo Shop / Development as it was at 2026-11-27 11:09:13 UTC
+#    snapshot 0, taken 2026-11-26 13:09:28, served until now; in the signed log (checkpoint of 30 entries)
+#    5 flags, 2 segments, 1 identity with overrides
+#    serving Flagsmith's SDK API on http://127.0.0.1:8090/api/v1/ (read-only)
+```
+
+```python
+flagsmith = Flagsmith(environment_key="any", api_url="http://127.0.0.1:8090/api/v1/")
+flagsmith.get_identity_flags("customer-777", traits={"plan": "enterprise"})  # what they got then
+```
+
+Point a local copy of your app at it, and every flag, variant split, segment
+and override is what users were served at that moment. Remote evaluation
+(`flags/`, `identities/`) and local evaluation (`environment-document/`) both work, and every
+response carries `X-Flagtrail-Snapshot` and `X-Flagtrail-State-Hash`.
+`-o env.json` writes the document instead, for an SDK's offline mode
+(`LocalFileHandler`). The snapshot is checked against the signed log before
+anything is served, so a doctored row is refused. Nothing is written to Flagsmith.
+The e2e test changes a flag in a real Flagsmith, replays the moment before, and checks
+that Flagsmith's SDK serves every identity exactly what Flagsmith served it then.
+Feature ids are renumbered, because the trail keys flags by name.
 
 ## Prove one flag, reveal nothing else
 

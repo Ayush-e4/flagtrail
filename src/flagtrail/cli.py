@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, cli_blast, cli_experiment, cli_postmortem, cli_receipt
+from . import __version__, cli_blast, cli_experiment, cli_postmortem, cli_receipt, cli_timemachine
 from . import cli_commands as cmd
 from . import cli_proofs as proofs
 from .ledger import TamperDetected
@@ -148,6 +148,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="print the checked result as JSON")
     s.add_argument("-o", "--output", help="also write the proof (it names the population)")
     s.set_defaults(fn=cli_blast.blast)
+
+    s = sub.add_parser("replay", help="time machine: serve an environment as it was at a moment "
+                       "on Flagsmith's SDK API, from a signed snapshot, to reproduce a bug")
+    s.add_argument("environment", help="name, Project/Name or numeric id")
+    s.add_argument("--at", required=True, help="the moment, ISO 8601 UTC")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8090)
+    s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
+    s.add_argument("--json", action="store_true", help="print which snapshot it is, and exit")
+    s.add_argument("-o", "--output", help="write the environment document (for an SDK's "
+                   "offline mode) instead of serving it")
+    s.set_defaults(fn=cli_timemachine.replay)
 
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")
