@@ -53,7 +53,11 @@ const reject = (message: string): never => fail("POSTMORTEM_REJECTED", message);
 export function verifyPostmortem(
   bundle: unknown,
   keys: VerifierInput | readonly VerifierInput[],
-  options: VerifyOptions & { readonly expect?: PostmortemExpectation } = {},
+  options: VerifyOptions & {
+    readonly expect?: PostmortemExpectation;
+    /** Receives [seq, time, kind] of every proven entry (compliance reports). */
+    readonly timeline?: [number, string, string][];
+  } = {},
 ): PostmortemResult {
   let r: PostmortemResult;
   try {
@@ -110,7 +114,8 @@ function open(b: Json, keys: VerifierInput | readonly VerifierInput[], options: 
   });
 }
 
-function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options: VerifyOptions): PostmortemResult {
+function verify(b: Json, keys: VerifierInput | readonly VerifierInput[],
+  options: VerifyOptions & { readonly timeline?: [number, string, string][] }): PostmortemResult {
   if (b["format"] !== POSTMORTEM_FORMAT) fail("UNSUPPORTED_FORMAT", "not a flagtrail postmortem");
   const envId = b["environment_id"];
   if (!(typeof envId === "string" || (typeof envId === "number" && Number.isSafeInteger(envId)))) {
@@ -118,6 +123,8 @@ function verify(b: Json, keys: VerifierInput | readonly VerifierInput[], options
   }
   const window = readWindow(b);
   const entries = open(b, keys, options);
+  options.timeline?.push(...entries.map(({ entry: e }): [number, string, string] =>
+    [e["seq"] as number, e["at"] as string, e["kind"] as string]));
   const head = (entries[0] as Opened).entry;
   const d0 = head["data"];
   if (head["kind"] !== SNAPSHOT || !isObj(d0) || !same(get(d0, "environment_id"), envId)) {

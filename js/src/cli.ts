@@ -12,10 +12,12 @@
 
 import { readFileSync } from "node:fs";
 
-import { ATTESTATION_FORMAT, type AttestationResult, verifyAttestation } from "./attest.js";
+import { describeAttestation } from "./attest-cli.js";
+import { ATTESTATION_FORMAT, verifyAttestation } from "./attest.js";
 import { type ConsistencyResult, type InclusionResult, verifyBundle } from "./bundles.js";
-import { canonicalize, type JsonValue } from "./canonical.js";
 import { describeBlast } from "./blast-cli.js";
+import { describeCompliance } from "./compliance-cli.js";
+import { COMPLIANCE_FORMAT, verifyCompliance } from "./compliance.js";
 import { BLAST_FORMAT, verifyBlast } from "./blast.js";
 import { encodeHex } from "./encoding.js";
 import { FlagtrailError } from "./errors.js";
@@ -35,12 +37,13 @@ const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [-
                         [--identity I --flag F --env E]        (receipts: the question asked)
                         [--env E --from T [--to T]]            (postmortems: the question asked)
                         [--flag F --env E --from T [--to T]]   (blast radius: the question asked)
+                        [--env E --from T [--to T]]            (compliance reports: the question asked)
 
 Verifies a flagtrail inclusion proof, consistency proof, attestation,
-experiment proof, receipt, postmortem or blast radius against one or more trusted verifier keys (name+keyid+base64key).
+experiment proof, receipt, postmortem, blast radius or compliance report against one or more trusted verifier keys (name+keyid+base64key).
 Use "-" to read stdin. An attestation that verifies but is incomplete, or an
 experiment proof that verifies but is not clean, or an incomplete receipt,
-postmortem or blast radius, exits 1.`;
+postmortem, blast radius or compliance report, exits 1.`;
 
 interface Args {
   file: string;
@@ -126,23 +129,6 @@ function describe(result: InclusionResult | ConsistencyResult): string[] {
   ];
 }
 
-function describeAttestation(r: AttestationResult): string[] {
-  const env = `${JSON.stringify(r.environment.project)} / ${JSON.stringify(r.environment.name)} (id ${JSON.stringify(r.environment.id)})`;
-  return [
-    `✓ signed history of ${JSON.stringify(r.flag)} in ${env}`,
-    `  from ${r.window.from} until ${r.window.to ?? "the end of the signed log"}, `
-      + `${r.entriesChecked} consecutive entries checked`,
-    ...r.timeline.map((p) => {
-      if (!p.disclosed) return `  #${p.seq} ${p.at.slice(0, 19)}  (not disclosed)`;
-      const held = p.withheld?.length ? `  [withheld: ${p.withheld.join(", ")}]` : "";
-      return `  #${p.seq} ${p.at.slice(0, 19)}  ${canonicalize(p.state as JsonValue)}${held}`;
-    }),
-    ...(r.alertsInPeriod ? [`  ! ${r.alertsInPeriod} alert(s) were raised in this period (contents withheld; ask the operator)`] : []),
-    ...r.problems.map((p) => `✗ ${JSON.stringify(p).slice(1, -1)}`),
-    r.complete ? "✓ complete: no change to this flag in that period was left out" : "✗ INCOMPLETE",
-  ];
-}
-
 function formatOf(text: string): unknown {
   try {
     const v: unknown = JSON.parse(text);
@@ -189,6 +175,14 @@ function main(argv: readonly string[]): number {
         ...(to === undefined ? {} : { to }) };
       const r = verifyPostmortem(text, args.keys, { origin: args.origin, expect });
       console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "postmortem", ...r }) : describePostmortem(r).join("\n"));
+      return r.complete ? 0 : 1;
+    }
+    if (formatOf(text) === COMPLIANCE_FORMAT) {
+      const { environment, from, to } = args.expect;
+      const expect = { ...(environment === undefined ? {} : { environment }), ...(from === undefined ? {} : { from }),
+        ...(to === undefined ? {} : { to }) };
+      const r = verifyCompliance(text, args.keys, { origin: args.origin, expect });
+      console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "compliance", ...r }) : describeCompliance(r).join("\n"));
       return r.complete ? 0 : 1;
     }
     if (formatOf(text) === BLAST_FORMAT) {

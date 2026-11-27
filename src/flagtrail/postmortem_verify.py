@@ -36,13 +36,14 @@ from .postmortem_rules import (
 )
 
 
-def verify_postmortem(bundle: Any, *verifiers: Any,
-                      expect: dict[str, Any] | None = None) -> dict[str, Any]:
+def verify_postmortem(bundle: Any, *verifiers: Any, expect: dict[str, Any] | None = None,
+                      timeline: list[tuple[int, str, str]] | None = None) -> dict[str, Any]:
     """The proven postmortem, or ProofError (and only ProofError).
 
-    ``expect`` may hold ``environment``, ``from`` and ``to`` (the question asked)."""
+    ``expect`` may hold ``environment``, ``from`` and ``to`` (the question asked).
+    ``timeline`` receives (seq, time, kind) of every proven entry (compliance reports)."""
     try:
-        result = _verify(bundle, verifiers)
+        result = _verify(bundle, verifiers, timeline)
     except ProofError:
         raise
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError,
@@ -86,7 +87,8 @@ def _open(b: dict[str, Any], verifiers: tuple[Any, ...]) -> list[dict[str, Any]]
     return out
 
 
-def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
+def _verify(b: Any, verifiers: tuple[Any, ...],
+            timeline: list[tuple[int, str, str]] | None = None) -> dict[str, Any]:
     if not isinstance(b, dict) or b.get("format") != FORMAT:
         raise ProofError("not a flagtrail postmortem")
     env_id = b["environment_id"]
@@ -94,6 +96,8 @@ def _verify(b: Any, verifiers: tuple[Any, ...]) -> dict[str, Any]:
         raise ProofError("malformed postmortem header")
     window = _window(b)
     entries = _open(b, verifiers)
+    if timeline is not None:
+        timeline.extend((e["seq"], e["at"], e["kind"]) for e in entries)
     head = entries[0]
     d0 = head["data"]
     if head["kind"] != SNAPSHOT or not isinstance(d0, dict) or not _same(d0.get("environment_id"), env_id):

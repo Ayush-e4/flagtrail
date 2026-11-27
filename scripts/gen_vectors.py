@@ -69,6 +69,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         br = blast_vectors(signer, Path(tmp))
     (OUT / "blast.json").write_text(json.dumps(br, indent=2, ensure_ascii=False) + "\n")
+    from gen_vectors_compliance import compliance_vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        co = compliance_vectors(signer, Path(tmp))
+    (OUT / "compliance.json").write_text(json.dumps(co, indent=2, ensure_ascii=False) + "\n")
     print(f"wrote vectors to {OUT}")
 
 

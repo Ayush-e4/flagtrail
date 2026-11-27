@@ -197,6 +197,16 @@ plan around them.
   the operator supplies. The proof shows what each stated identity was served,
   not that the population is everyone. Its `-o` file lists the population, so
   share the counts rather than the file where that matters.
+- **A compliance report is evidence, not certification.** Its controls say what
+  the signed log shows. Whether a control is met is the auditor's call. It covers
+  what users were served and what Flagsmith reported. Approval isn't assessed without
+  a policy. Attribution follows Flagsmith's own fields. A user's email and an API
+  key's name share `changed_by`, so an email-like actor counts as a person only when
+  Flagsmith's audit record of the change has an author. Monitoring gaps are
+  stretches with no entry at all. While the recorder runs but can't reach Flagsmith,
+  heartbeats continue, so that isn't a gap. The recorder only logs it.
+  The report names who made each change (people's emails) and lists every change in
+  full, so share it with the auditor rather than publicly.
 - **The time machine serves a whole environment.** `flagtrail replay` serves the
   full past document, including the identifiers of identities with overrides,
   to anyone who can reach it, with any environment key. It listens on 127.0.0.1

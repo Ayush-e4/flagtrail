@@ -27,13 +27,15 @@ def restore(rec: Recorder) -> None:
 
 
 def _remember(rec: Recorder, e: Entry) -> None:
-    from .recorder import EnvState
+    from .recorder_state import EnvState
 
     d = e.data
     if e.kind == SNAPSHOT:
         # Snapshots from before attestations get one fresh baseline (see Recorder.snapshot).
         ready = rec.ledger.format_version == 1 or (e.salted is not None and "fields" in d)
-        rec.states[d["environment_id"]] = EnvState(d["state_hash"], d["state"], e.seq, ready)
+        wall = datetime.strptime(e.at, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=timezone.utc)
+        rec.states[d["environment_id"]] = EnvState(d["state_hash"], d["state"], e.seq, ready,
+                                                   wall.timestamp())
     elif e.kind == "flagsmith.audit" and d.get("audit_id") is not None:
         rec.audit_ids[d["audit_id"]] = d
     if isinstance(d, dict) and d.get("body_sha256"):

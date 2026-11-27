@@ -154,6 +154,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
 | `flagtrail blast <env> <flag> --last 30m` | Blast radius: how many identities got each outcome of a flag, and for how long, each evaluated from signed snapshots |
+| `flagtrail compliance <env> --from … [--to …]` | Change-management report for SOC 2 / ISO 27001: every change in the period, who made it, every exception, the controls they test; `--csv` for sampling, `-o` the proof for the auditor |
 | `flagtrail replay <env> --at …` | Time machine: serve the environment as it was at a moment on Flagsmith's SDK API (or `-o` a document for offline mode), from a signed snapshot, to reproduce a bug |
 | `flagtrail postmortem <env> --last 2h` | The incident write-up as Markdown, every line checked against the signed log; `-o` writes the proof for anyone to check |
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
@@ -296,6 +297,57 @@ The e2e test changes a flag in a real Flagsmith, replays the moment before, and 
 that Flagsmith's SDK serves every identity exactly what Flagsmith served it then.
 Feature ids are renumbered, because the trail keys flags by name.
 
+## Pass the audit: change-management evidence
+
+SOC 2 (CC8.1) and ISO 27001 (A.8.32) auditors ask for every production change in the
+period, who made each one, and anything that went around the process. Usually that
+means screenshots and exports nobody can check. `flagtrail compliance` produces
+evidence the auditor can check without trusting you:
+
+```console
+flagtrail compliance "Demo Shop/Development" --from 2026-11-27T11:34:31Z -o q3.json --csv q3.csv
+#  # Change-management report: Demo Shop / Development
+#  | Control | Evidence for | Result |
+#  |---|---|---|
+#  | Every change to what users were served went through Flagsmith's change process: … | SOC 2 CC8.1 · ISO/IEC 27001:2022 A.8.32 | ✗ 1 exception(s) |
+#  | Every change is attributable to a named person | SOC 2 CC8.1 · ISO/IEC 27001:2022 A.8.15 | ✗ 1 exception(s) |
+#  | The change record is complete and tamper-evident, and Flagsmith's audit log was not altered | SOC 2 CC7.2 · ISO/IEC 27001:2022 A.8.15 | ✓ passed |
+#  | Changes were monitored without interruption | SOC 2 CC7.2 · ISO/IEC 27001:2022 A.8.16 | ✓ passed |
+#  | Changes were approved by someone other than their author | SOC 2 CC8.1 · ISO/IEC 27001:2022 A.8.32 | – not assessed |
+#
+#  ## Exceptions
+#  - 2026-11-27 11:34:41 UTC, #40: **API_KEY** `flags.new_checkout.enabled`: made with an API key (ci-bot), not by a named person
+#  - 2026-11-27 11:34:46 UTC, #41: **SILENT** `flags.banner_text.enabled`: changed what users were served, and Flagsmith never reported it
+#
+#  ## Every change
+#  | 2026-11-27 11:34:35 UTC | `flags.new_checkout.enabled: false → true` | `admin@flagtrail.demo` | reported |
+#  | 2026-11-27 11:34:41 UTC | `flags.new_checkout.enabled: true → false` | `ci-bot` (API key) | reported |
+#  | 2026-11-27 11:34:46 UTC | `flags.banner_text.enabled: true → false` | – | **silent** |
+```
+
+That is real output. An admin toggled a flag, a CI job toggled it back with a
+master API key, and someone flipped another flag straight in Flagsmith's
+database. The report is the population of changes, from consecutive signed
+entries, so nothing in the period can be left out. It covers what users were
+served, not only what Flagsmith logged.
+
+The exceptions an auditor samples are:
+- changes Flagsmith never reported, and reports its audit log doesn't back up;
+- changes made with an API key or by nobody named;
+- altered or missing Flagsmith audit records, and tampering with the trail;
+- stretches when the recorder wasn't running (it writes a heartbeat every 10 minutes).
+
+`--csv` writes every change for sampling. `-o` writes the proof, which `flagtrail check`
+and `flagtrail-verify` check offline. A long period is checked in consecutive parts
+that must join up exactly. The controls name the clauses they give evidence for.
+The auditor decides whether a control is met. Approval needs a policy, so it is
+reported as not assessed.
+
+Flagsmith puts a user's email and an API key's *name* in the same `changed_by` field,
+and its audit log records no author for a key's change. So a change counts as made by
+a person only if the name is an email and the audit record doesn't say nobody made
+it. A key named `alice@example.com` can't pass as Alice.
+
 ## Prove one flag, reveal nothing else
 
 An auditor asks: "Was the payments kill switch on in Production during last
@@ -424,7 +476,7 @@ answers the same question for an agent and checks the receipt locally.
 
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with thirteen tools:
+`flagtrail mcp` is a read-only MCP server with fourteen tools:
 
 - `trail_status`
 - `list_alerts`
@@ -439,8 +491,9 @@ answers the same question for an agent and checks the receipt locally.
 - `served_to`
 - `postmortem`
 - `blast_radius`
+- `compliance_report`
 
-`verify_entry`, `proven_flag_timeline`, `experiment_integrity`, `served_to`, `postmortem` and `blast_radius` check proofs locally against the keys you pin, and against a
+`verify_entry`, `proven_flag_timeline`, `experiment_integrity`, `served_to`, `postmortem`, `blast_radius` and `compliance_report` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches

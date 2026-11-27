@@ -101,7 +101,7 @@ def test_server_exposes_only_read_only_tools(runtime, api):
                                         "flag_history", "state_at", "what_changed", "get_entry",
                                         "verify_entry", "proven_flag_timeline", "experiment_integrity",
                                         "postmortem", "blast_radius",
-                                        "served_to"}
+                                        "compliance_report", "served_to"}
     assert all(t.annotations.read_only_hint and not t.annotations.destructive_hint for t in tools)
     result = asyncio.run(server.call_tool("verify_entry", {"seq": 1}))
     assert result.is_error is False and '"verified": true' in result.content[0].text

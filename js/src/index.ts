@@ -70,6 +70,21 @@ export {
   type BlastResult,
 } from "./blast.js";
 export {
+  COMPLIANCE_FORMAT,
+  MAX_COMPLIANCE_PARTS,
+  MAX_GAP_US,
+  verifyCompliance,
+  type Attribution,
+  type ComplianceChange,
+  type ComplianceControl,
+  type ComplianceException,
+  type ComplianceExpectation,
+  type ComplianceGap,
+  type ComplianceResult,
+  type ComplianceSummary,
+} from "./compliance.js";
+export { describeCompliance } from "./compliance-cli.js";
+export {
   EXPERIMENT_FORMAT,
   verifyExperiment,
   type ExperimentEvent,

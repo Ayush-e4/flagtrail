@@ -426,6 +426,59 @@ is a snapshot of it, or a report with a scope.
 Verifiers take the question asked (`expect`: environment, from, to) and refuse
 a postmortem about another.
 
+### Change-management report: `flagtrail-compliance-v1`
+
+Every change to one environment over an audit period (SOC 2 CC8.1, ISO/IEC
+27001:2022 A.8.32), as consecutive postmortems.
+
+```json
+{"format": "flagtrail-compliance-v1", "environment": "Production",
+ "period": {"from": "2026-07-01T00:00:00.000000Z", "to": "2026-10-01T00:00:00.000000Z"},
+ "parts": [{"format": "flagtrail-postmortem-v1", "...": "..."}]}
+```
+
+**Parts.** There are 1 to 400. Each is a postmortem, checked as one. All must name
+the same log origin and environment id. The first window starts at `period.from`,
+each later window starts where the one before ended, and the last ends at
+`period.to` (`null`: the end of the signed log). No part may start more than one
+entry after the highest sequence number the parts before it proved, so no entry
+falls between parts. The recorder snapshots an unchanged environment once a day,
+so a part reaches back at most a day before its window. Generators halve a part
+that has too many entries.
+
+**Derived report.** Changes, reports and alerts are taken from every part and
+counted once, keyed by `(seq, path)` for changes and `seq` for the others,
+because a window's end falls in two parts. Changes are ordered by seq, then by the
+canonical form of their path.
+
+- **Monitoring gaps.** Take the times of every proven entry inside the period,
+  plus the period's start and end (an open period ends at the last proven entry).
+  A gap is any step between consecutive times longer than `max_gap_us`
+  (default 30 minutes; the recorder writes a heartbeat every 10).
+- **Attribution.** For each reported change, collect (kind, actor) from its linked
+  reports. An actor is a *person* if it is an email address or `user #<id>`,
+  *unknown* if empty or `unknown`, and otherwise an *API key*. Flagsmith puts a
+  key's free-text name in `changed_by`. A change is `person` if some actor is a
+  person and no `flagsmith.audit` report of it has an unknown actor. Otherwise it is
+  `api_key` if any actor is a person or a key, and `unknown` if not.
+- **Exceptions.** In time order:
+  - `SILENT`, `UNCORROBORATED`, `UNEXPLAINED` by change verdict;
+  - `API_KEY`, `UNATTRIBUTED` by attribution;
+  - from alerts: `HIDDEN_WRITE`, `AUDIT_LOG_ALTERED` (`FLAGSMITH_AUDIT_HISTORY_CHANGED`,
+    `FLAGSMITH_AUDIT_MISSED`), `LOG_INTEGRITY` (`TRAIL_TAMPERED`, `AUDIT_FAILED`,
+    `SEALING_BLOCKED`, `BULK_REWRITE`, `UNSEALED_AT_STARTUP`, `ANCHOR_PUBLISH_FAILED`),
+    `REPLAYED_REPORT` (`STALE_WEBHOOK`);
+  - `MONITORING_GAP` per gap;
+  - `INCOMPLETE_EVIDENCE` if any part has problems.
+- **Controls.** Each control passes if it has no exceptions of its kinds:
+  - `change_process`: SILENT, UNCORROBORATED, UNEXPLAINED, HIDDEN_WRITE;
+  - `attribution`: API_KEY, UNATTRIBUTED;
+  - `record_integrity`: LOG_INTEGRITY, AUDIT_LOG_ALTERED, INCOMPLETE_EVIDENCE;
+  - `monitoring`: MONITORING_GAP.
+
+  `approval` is always `not_assessed`. Controls are evidence for the clauses they
+  name, not a judgement that a control is met.
+
 ### Consistency: `flagtrail-consistency-v1`
 
 ```json

@@ -9,10 +9,12 @@ from typing import Any
 
 from . import attest as att
 from . import blast as bl
+from . import compliance as co
 from . import experiment as ex
 from . import postmortem as pm
 from . import receipt as rc
 from .cli_blast import print_blast
+from .cli_compliance import print_compliance
 from .cli_experiment import print_experiment
 from .cli_postmortem import print_postmortem
 from .cli_receipt import print_receipt
@@ -50,6 +52,8 @@ def check(args: argparse.Namespace) -> int:
         fmt = bundle.get("format") if isinstance(bundle, dict) else None
         wrapped = fmt in (ex.FORMAT, rc.FORMAT, bl.FORMAT)
         top = bundle.get("attestation") if wrapped else bundle
+        if fmt == co.FORMAT and isinstance(bundle.get("parts"), list) and bundle["parts"]:
+            top = bundle["parts"][0]  # every part is checked against the same log
         if not isinstance(top, dict) or top.get("origin") != origin:
             raise ProofError(f"the proof is for log {top.get('origin')!r}, expected {origin!r}"
                              if isinstance(top, dict) else "not a proof bundle")
@@ -60,6 +64,10 @@ def check(args: argparse.Namespace) -> int:
         if fmt == bl.FORMAT:
             asked = {"flag": args.flag, "environment": args.env, "from": args.start, "to": args.end}
             return print_blast(bl.verify_blast(
+                bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
+        if fmt == co.FORMAT:
+            asked = {"environment": args.env, "from": args.start, "to": args.end}
+            return print_compliance(co.verify_compliance(
                 bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
         if fmt == pm.FORMAT:
             asked = {"environment": args.env, "from": args.start, "to": args.end}

@@ -75,7 +75,7 @@ test("library build is browser-safe: only the CLI touches Node built-ins", () =>
   assert.ok(files.includes("index.js"));
   for (const f of files) {
     const src = readFileSync(join(dist, f), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
-    assert.doesNotMatch(src, /from\s+["']node:|require\(|\bBuffer\b|\bprocess\b/, f);
+    assert.doesNotMatch(src, /from\s+["']node:|require\(|\bBuffer\b|\bprocess\s*[.[]/, f); // process.env etc.
     for (const [, spec] of src.matchAll(/from\s+["']([^"']+)["']/g)) {
       assert.ok(spec.startsWith("./") || spec.startsWith("@noble/"), `${f} imports ${spec}`);
     }

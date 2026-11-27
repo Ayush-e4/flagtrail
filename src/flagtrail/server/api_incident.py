@@ -11,6 +11,7 @@ from fastapi.params import Depends
 from fastapi.responses import JSONResponse
 
 from .. import blast as bl
+from .. import compliance as co
 from .. import postmortem as pm
 from .. import timemachine as tm
 from ..flagsmith import population
@@ -46,6 +47,12 @@ def add_incident_routes(app: FastAPI, rt: Runtime, guarded: list[Depends],
     def postmortem(environment: str = TEXT, start: str = Query(alias="from", max_length=64),
                    end: str | None = Query(None, alias="to", max_length=64)) -> JSONResponse:
         return answer(lambda: pm.postmortem(rt.ledger, environment, start, end), "postmortem")
+
+    @app.get("/api/compliance", dependencies=guarded)
+    def compliance(environment: str = TEXT, start: str = Query(alias="from", max_length=64),
+                   end: str | None = Query(None, alias="to", max_length=64)) -> JSONResponse:
+        """Change-management report for an audit period, as consecutive postmortems."""
+        return answer(lambda: co.compliance(rt.ledger, environment, start, end), "compliance")
 
     def flagsmith_people(environment: str) -> list[dict[str, Any]]:
         client = rt.recorder.client

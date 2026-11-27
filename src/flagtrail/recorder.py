@@ -16,7 +16,6 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from dataclasses import dataclass
 from typing import Any
 
 from .alerts import Alert, Alerter
@@ -26,6 +25,7 @@ from .flagsmith import snapshot as snap
 from .flagsmith.client import Environment, FlagsmithClient
 from .flagsmith.scope import project_wide, scope
 from .ledger import Entry, Ledger
+from .recorder_state import BASELINE_EVERY, EnvState
 from .replay import FRESH, UNDATED, ReplayGuard, body_digest, event_time
 from .sanitize import oneline
 
@@ -34,14 +34,6 @@ log = logging.getLogger("flagtrail.recorder")
 SNAPSHOT = "flagsmith.snapshot"
 ALERT = "flagtrail.alert"
 EXPLAINED = "flagtrail.explained"  # reports that arrived after the snapshot they explain
-
-
-@dataclass
-class EnvState:
-    hash: str
-    state: dict[str, Any]
-    seq: int
-    disclosable: bool = True  # False: written before attestations; record one fresh baseline
 
 
 class Recorder:
@@ -175,7 +167,8 @@ class Recorder:
             last = self.states.get(env.id)
             fresh = [r for r in self.explained.pop(env.id, [])
                      if r.at >= time.monotonic() - self.explain_window]
-            if last and last.hash == h and last.disclosable:
+            if last and last.hash == h and last.disclosable \
+                    and time.time() - last.wall < BASELINE_EVERY:
                 self._late(env.id, fresh)
                 return None
             changes = snap.diff(last.state if last else None, state)
@@ -188,7 +181,7 @@ class Recorder:
                 "fields": {f: sorted(v) for f, v in state["flags"].items()},  # for attestations
                 "explained_by": [r.seq for r in used], "previous": last.seq if last else None,
             })
-            self.states[env.id] = EnvState(h, state, entry.seq)
+            self.states[env.id] = EnvState(h, state, entry.seq, wall=time.time())
             if last and silent:
                 self.suspects.append(Suspect(entry.seq, env.id, time.monotonic() + self.grace, silent))
             if last and used:

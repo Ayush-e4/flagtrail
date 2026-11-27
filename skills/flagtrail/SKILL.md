@@ -31,6 +31,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `proven_flag_timeline(environment, flag, start, end?)` | Was a flag on or off over a period? Every change to it, checked locally against a signed attestation. Only trust `complete: true` |
 | `served_to(environment, flag, identity, start, end?, traits?)` | What one customer was served, and why, from a signed receipt checked locally. Reveals nothing about anyone else. Only trust `complete: true` |
 | `blast_radius(environment, flag, start, end?)` | Who a flag state reached, and for how long: counts per outcome over every identity Flagsmith knows, each evaluated from signed snapshots and checked locally. Names nobody. Only trust `complete: true` |
+| `compliance_report(environment, start, end?)` | Change-management evidence for SOC 2 / ISO 27001 over an audit period: every change, who made it (person / API key / unknown), each exception and the controls it tests, checked locally. Present controls as evidence for the named clauses, never as certification |
 | `postmortem(environment, start, end?)` | Write the incident up: every change to what was served in the window, who reported it (or `silent`), Flagsmith's reports and every alert, derived locally from a signed proof. Only trust `complete: true` |
 | `experiment_integrity(environment, experiment)` | Was a Flagsmith experiment run as planned? Pre-registration, a frozen plan and an unchanged split, checked locally against a signed proof. Only trust a result whose `clean` is true |
 
@@ -43,6 +44,7 @@ Without MCP, use the CLI on a host that has the trail, or a copy of it:
 | `flagtrail at <environment> <ISO time>` | What an environment served at that time |
 | `flagtrail diff <environment> <from> [<to>]` | What changed in a window |
 | `flagtrail blast <env> <flag> --last 30m [--population F]` | Blast radius: identities per outcome, and for how long |
+| `flagtrail compliance <env> --from … [--to …] [--csv F] [-o proof]` | Change-management report with controls, exceptions and every change |
 | `flagtrail replay <env> --at T [-o env.json]` | Time machine: serve the environment as it was at T on Flagsmith's SDK API, to reproduce a bug locally |
 | `flagtrail postmortem <env> --last 2h` (or `--from … --to …`) `[-o file]` | The postmortem as Markdown, checked against the signed log; `-o` also writes the proof |
 | `flagtrail show <seq>` | One entry in full |
@@ -220,9 +222,25 @@ Don't use or summarise trail content as fact. Report:
 Entries that still pass `verify_entry` with `witnessed: true` remain
 trustworthy. Unwitnessed ones only prove what the signing key signed.
 
+### "We have a SOC 2 / ISO 27001 audit" or "Show every production change last quarter"
+
+1. Call `compliance_report(environment, start, end)` for each production environment.
+2. Lead with `controls`: for each one, its status and the clauses it is evidence for.
+   Say "evidence for SOC 2 CC8.1", never "SOC 2 compliant". The auditor decides.
+3. List every item in `exceptions` with its `kind`, time and `#seq`:
+   - `SILENT`: changed outside Flagsmith;
+   - `UNCORROBORATED`: a report the audit log doesn't back;
+   - `API_KEY` / `UNATTRIBUTED`: no named person;
+   - `AUDIT_LOG_ALTERED`, `LOG_INTEGRITY`: records changed;
+   - `MONITORING_GAP`: the recorder wasn't running.
+4. `approval` is `not_assessed` until a policy exists. Say so; don't infer approvals.
+5. For the auditor's own file, the operator runs `flagtrail compliance <env> --from …
+   --to … -o proof.json --csv changes.csv`. The proof checks offline with
+   `flagtrail check` or `flagtrail-verify`.
+
 ### Evidence for an auditor or postmortem
 
-Prefer `postmortem` (above): every claim in it is already checked. Otherwise,
+Prefer `postmortem` or `compliance_report` (above): every claim in them is already checked. Otherwise,
 for each claim, give the entry `seq`, its `at` time, and the result of
 `verify_entry`. For a whole period, the operator runs `flagtrail export --from
 … --to …`. That command writes an evidence pack that verifies offline.
