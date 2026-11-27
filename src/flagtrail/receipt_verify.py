@@ -17,6 +17,7 @@ the trail. The verdict lists which traits the outcome depended on.
 
 from __future__ import annotations
 
+import functools
 import re
 from typing import Any
 
@@ -79,6 +80,12 @@ def _identity(b: dict[str, Any]) -> dict[str, Any]:
             **({"key": ident["key"]} if "key" in ident else {})}
 
 
+@functools.lru_cache(maxsize=1 << 16)
+def _beta(pk: str, pi: str, alpha: bytes) -> bytes | None:
+    """A pure function, so blast radius checks each identity's proof once, not per snapshot."""
+    return vrf.verify(bytes.fromhex(pk), bytes.fromhex(pi), alpha)
+
+
 def _listed(state: dict[str, Any], flag: str, ident: str, env_id: int, proofs: Any,
             seq: int, problems: list[str]) -> Any:
     """This identity's override if it has one, None if it provably has none."""
@@ -86,7 +93,7 @@ def _listed(state: dict[str, Any], flag: str, ident: str, env_id: int, proofs: A
     pk = ev.get("index_key")
     mine = state["flags"][flag].get("identity_overrides") or {}
     pi = proofs.get(pk) if isinstance(proofs, dict) and isinstance(pk, str) else None
-    beta = vrf.verify(bytes.fromhex(pk), bytes.fromhex(pi), identities.alpha(env_id, ident)) \
+    beta = _beta(pk, pi, identities.alpha(env_id, ident)) \
         if isinstance(pi, str) and _HEX.fullmatch(pi) and _HEX.fullmatch(pk) else None
     if beta is None:
         raise Unsupported("no valid index proof for this identity, so an override can't be "

@@ -33,6 +33,17 @@ class Environment:
     project_name: str
 
 
+TRAIT_COLUMNS = {"int": "integer_value", "unicode": "string_value", "bool": "boolean_value",
+                 "float": "float_value"}
+
+
+def _trait(t: dict[str, Any]) -> Any:
+    """The Admin API stores a trait in a typed column (the SDK API says trait_value)."""
+    if "trait_value" in t:
+        return t["trait_value"]
+    return t.get(TRAIT_COLUMNS.get(str(t.get("value_type")), "string_value"))
+
+
 class FlagsmithClient:
     def __init__(self, base_url: str, token: str, timeout: float = 10.0) -> None:
         self.base_url = http.check_url(base_url).rstrip("/")
@@ -120,6 +131,21 @@ class FlagsmithClient:
 
     def metrics(self, api_key: str) -> list[dict[str, Any]]:
         return self._paged(f"environments/{urllib.parse.quote(api_key)}/experiment-metrics/")
+
+    def identities(self, api_key: str, limit: int) -> list[dict[str, Any]]:
+        """Identities Flagsmith holds for an environment, with current traits: [{id,
+        identifier, traits}]. More than ``limit`` raises, rather than silently truncating."""
+        base = f"environments/{urllib.parse.quote(api_key)}/identities/"
+        out: list[dict[str, Any]] = []
+        for ident in self._paged(f"{base}?page_size=100"):
+            if len(out) >= limit:
+                raise FlagsmithError(f"Flagsmith holds more than {limit} identities here")
+            traits = {t["trait_key"]: _trait(t)
+                      for t in self._paged(f"{base}{int(ident['id'])}/traits/")
+                      if isinstance(t.get("trait_key"), str)}
+            out.append({"id": ident.get("id"), "identifier": ident.get("identifier"),
+                        "traits": traits})
+        return out
 
     # -- webhook registration ------------------------------------------------
 

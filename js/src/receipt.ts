@@ -24,7 +24,7 @@ export const RECEIPT_FORMAT = "flagtrail-receipt-v1";
 const COUNTED = ["identity_overrides"];
 const HEX = /^(?:[0-9a-f]{2})+$/;
 
-type Json = { readonly [key: string]: JsonValue };
+export type Json = { readonly [key: string]: JsonValue };
 class Withheld extends Unsupported {}
 
 export interface ReceiptIdentity { readonly identifier: string; readonly traits: Readonly<Record<string, JsonValue>>; readonly key?: string }
@@ -71,7 +71,7 @@ export function verifyReceipt(bundle: unknown, keys: VerifierInput | readonly Ve
   return r;
 }
 
-function identityOf(b: Json): ReceiptIdentity {
+export function identityOf(b: Json): ReceiptIdentity {
   const ident = b["identity"];
   const id = get(ident, "identifier");
   if (!isObj(ident) || typeof id !== "string" || !id) reject("a receipt must name its identity");
@@ -84,6 +84,20 @@ function identityOf(b: Json): ReceiptIdentity {
   return { identifier: id as string, traits, ...(has("key") ? { key: i["key"] as string } : {}) };
 }
 
+const betas = new Map<string, Uint8Array | null>();
+
+/** A pure function, so a blast radius checks each identity's proof once, not per snapshot. */
+function betaOf(pk: string, pi: string, alpha: Uint8Array): Uint8Array | null {
+  const k = `${pk}|${pi}|${encodeHex(alpha)}`;
+  let beta = betas.get(k);
+  if (beta === undefined) {
+    if (betas.size >= 1 << 16) betas.clear();
+    beta = vrfVerify(decodeHex(pk), decodeHex(pi), alpha);
+    betas.set(k, beta);
+  }
+  return beta;
+}
+
 function listed(state: Json, flag: string, ident: string, envId: number, proofs: unknown, seq: number, problems: string[]): Json | null {
   const ev = state["eval"] as Json;
   const pk = get(ev, "index_key");
@@ -91,7 +105,7 @@ function listed(state: Json, flag: string, ident: string, envId: number, proofs:
   const pi = isObj(proofs) && typeof pk === "string" ? get(proofs, pk) : undefined;
   const alpha = canonicalizeBytes(["flagtrail-identity-v1", envId, ident]);
   const beta = typeof pi === "string" && HEX.test(pi) && typeof pk === "string" && HEX.test(pk)
-    ? vrfVerify(decodeHex(pk), decodeHex(pi), alpha) : null;
+    ? betaOf(pk, pi, alpha) : null;
   if (beta === null) throw new Unsupported("no valid index proof for this identity, so an override can't be ruled out");
   const index = or(get(get(get(ev, "flags"), flag), "identities"), []);
   if (!isObj(mine) || !Array.isArray(index) || !index.every((t) => typeof t === "string")) {
@@ -111,7 +125,7 @@ function listed(state: Json, flag: string, ident: string, envId: number, proofs:
   return null;
 }
 
-function served(e: Json, flag: string, ident: ReceiptIdentity, env: AttestationResult["environment"],
+export function served(e: Json, flag: string, ident: ReceiptIdentity, env: AttestationResult["environment"],
   proofs: unknown, problems: string[], read: Set<string>): FlagResult | null {
   const state = get(e["data"], "state");
   const seq = e["seq"] as number;

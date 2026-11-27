@@ -59,6 +59,17 @@ export {
   type TimelinePoint,
 } from "./attest.js";
 export {
+  BLAST_FORMAT,
+  MAX_BLAST_IDENTITIES,
+  microseconds,
+  verifyBlast,
+  type BlastCount,
+  type BlastExpectation,
+  type BlastOutcome,
+  type BlastPeriod,
+  type BlastResult,
+} from "./blast.js";
+export {
   EXPERIMENT_FORMAT,
   verifyExperiment,
   type ExperimentEvent,

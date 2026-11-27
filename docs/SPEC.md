@@ -301,6 +301,46 @@ stated (`traits_unstated`, evaluated as not set). The receipt is **complete**
 if there are no problems. Verifiers take the question asked (`expect`:
 identity, flag, environment) and refuse a receipt about another.
 
+### Blast radius: `flagtrail-blast-v1`
+
+What a stated population was served for one flag over a period, and for how
+long. It is a receipt for many identities sharing one attestation.
+
+```json
+{"format": "flagtrail-blast-v1",
+ "population": {"source": "flagsmith identities (current traits)",
+                "identities": [{"identifier": "customer-4821", "traits": {"plan": "pro"}, "key": "(optional)"}]},
+ "index_proofs": {"customer-4821": {"<index key, hex>": "<ECVRF proof, hex>"}},
+ "attestation": {"...": "an attestation of the flag, opened as for a receipt"}}
+```
+
+**Building one.** As for a receipt, but each snapshot opens the identity
+override of *every* population member that has one. `index_proofs` holds a
+proof per identity per index key. 1 to 2000 identities, each stated (and checked)
+as a receipt's identity, with no identifier listed twice.
+
+**Verifying one.** Check the attestation (with `identity_overrides` counted). Take
+the environment's snapshots in order. Snapshot *i* is in effect from its `at` until the
+next snapshot's `at`; the last one until the window's `to`, or the last entry's `at`
+when `to` is null. Clip that to the window, and skip snapshots in effect at no point
+in it. Each remaining *period* has a length in microseconds, from exact integer arithmetic on
+the trail's time format. Evaluate every identity in every period exactly as a
+receipt does (its own proof, and its problems), keyed by `{enabled, value}`.
+Then report:
+
+* `periods`: `{from, to, us, served: [{enabled, value, identities}], unevaluated}`, the
+  outcomes in UTF-16 order of their JCS form;
+* `outcomes`: per outcome, `identities` (how many had it at some point),
+  `longest_us` (the most time one identity had it), `identity_us` (the sum)
+  and `first_at`;
+* `changed`: identities that got more than one outcome; `unevaluated`:
+  identities that couldn't be evaluated in some period;
+* `traits_used` and `traits_unstated` (read by the segments, but not stated for every identity).
+
+Problems are the attestation's plus each identity's, deduplicated in order ("this identity"
+names the identity), with at most 50 listed. It is **complete** with none.
+Verifiers take `expect` (flag, environment, from, to).
+
 ### Postmortem: `flagtrail-postmortem-v1`
 
 Everything that happened to one environment over a window, with each statement

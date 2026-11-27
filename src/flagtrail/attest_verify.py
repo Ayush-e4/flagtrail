@@ -19,7 +19,7 @@ FORMAT = "flagtrail-attestation-v1"
 MAX_ENTRIES = 5000
 SNAPSHOT = "flagsmith.snapshot"
 OVERRIDES = ("segment_overrides", "identity_overrides")  # the only fields that may be withheld
-TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")  # the trail's own format
+TIME = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z", re.ASCII)  # the trail's own format
 
 
 def verify_attestation(bundle: Any, *verifiers: Any,

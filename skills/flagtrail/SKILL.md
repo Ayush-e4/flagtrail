@@ -30,6 +30,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
 | `proven_flag_timeline(environment, flag, start, end?)` | Was a flag on or off over a period? Every change to it, checked locally against a signed attestation. Only trust `complete: true` |
 | `served_to(environment, flag, identity, start, end?, traits?)` | What one customer was served, and why, from a signed receipt checked locally. Reveals nothing about anyone else. Only trust `complete: true` |
+| `blast_radius(environment, flag, start, end?)` | Who a flag state reached, and for how long: counts per outcome over every identity Flagsmith knows, each evaluated from signed snapshots and checked locally. Names nobody. Only trust `complete: true` |
 | `postmortem(environment, start, end?)` | Write the incident up: every change to what was served in the window, who reported it (or `silent`), Flagsmith's reports and every alert, derived locally from a signed proof. Only trust `complete: true` |
 | `experiment_integrity(environment, experiment)` | Was a Flagsmith experiment run as planned? Pre-registration, a frozen plan and an unchanged split, checked locally against a signed proof. Only trust a result whose `clean` is true |
 
@@ -41,6 +42,7 @@ Without MCP, use the CLI on a host that has the trail, or a copy of it:
 | `flagtrail history <flag> [--env NAME]` | One flag's history |
 | `flagtrail at <environment> <ISO time>` | What an environment served at that time |
 | `flagtrail diff <environment> <from> [<to>]` | What changed in a window |
+| `flagtrail blast <env> <flag> --last 30m [--population F]` | Blast radius: identities per outcome, and for how long |
 | `flagtrail postmortem <env> --last 2h` (or `--from … --to …`) `[-o file]` | The postmortem as Markdown, checked against the signed log; `-o` also writes the proof |
 | `flagtrail show <seq>` | One entry in full |
 | `flagtrail verify` | Whole-trail audit; exit 1 means tampered |
@@ -125,6 +127,21 @@ report, or anything in `alerts`, is the lead to follow. Then use
    and mark them as their account.
 5. `identity_overrides` changes appear as counts (`1 → 2`): which customer stays
    private. Use `served_to` if the human needs one customer's view.
+
+### "How many users were hit?" or "Who saw the broken checkout, and for how long?"
+
+1. Find the window first (`postmortem` or `what_changed`).
+2. Call `blast_radius(environment, flag, start, end)`. Each item in `outcomes` gives an
+   outcome (enabled, value), how many identities got it, `longest_us` (the
+   longest any one of them had it) and `identity_us` (the total). Durations are in
+   microseconds, so convert them to minutes for people.
+3. Say it plainly: "N users got X for up to M minutes". Add `changed` (how many
+   were served something different during the window).
+4. Always state the population: `population.source` and `population.identities`.
+   Flagsmith only knows identities that identified themselves, with today's
+   traits, so call it a lower bound for an app with anonymous traffic or
+   changing traits. The operator can state a fuller one:
+   `flagtrail blast <env> <flag> --from … --to … --population users.jsonl`.
 
 ### "What was Production serving at time T?"
 

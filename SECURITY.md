@@ -191,6 +191,12 @@ plan around them.
   customer's identifier. Alerts with no environment (trail tampering, Flagsmith
   audit edits) appear in every environment's postmortem, and so do
   organisation-level audit records such as logins.
+- **A blast radius's population is stated.** Its identities and traits come from
+  Flagsmith's identities API (only identities that identified themselves, with
+  today's traits rather than those they had during the window) or from a file
+  the operator supplies. The proof shows what each stated identity was served,
+  not that the population is everyone. Its `-o` file lists the population, so
+  share the counts rather than the file where that matters.
 - **Experiments are read from the Admin API**, which needs a token with
   environment-admin rights and `EXPERIMENTATION_ENABLED` on the Flagsmith side.
   Without both, snapshots simply hold no experiments.

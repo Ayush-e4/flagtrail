@@ -8,9 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from . import attest as att
+from . import blast as bl
 from . import experiment as ex
 from . import postmortem as pm
 from . import receipt as rc
+from .cli_blast import print_blast
 from .cli_experiment import print_experiment
 from .cli_postmortem import print_postmortem
 from .cli_receipt import print_receipt
@@ -46,7 +48,7 @@ def check(args: argparse.Namespace) -> int:
     origin = _origin(Config.from_env(), args)
     try:
         fmt = bundle.get("format") if isinstance(bundle, dict) else None
-        wrapped = fmt in (ex.FORMAT, rc.FORMAT)
+        wrapped = fmt in (ex.FORMAT, rc.FORMAT, bl.FORMAT)
         top = bundle.get("attestation") if wrapped else bundle
         if not isinstance(top, dict) or top.get("origin") != origin:
             raise ProofError(f"the proof is for log {top.get('origin')!r}, expected {origin!r}"
@@ -54,6 +56,10 @@ def check(args: argparse.Namespace) -> int:
         if fmt == rc.FORMAT:
             asked = {"identity": args.identity, "flag": args.flag, "environment": args.env}
             return print_receipt(rc.verify_receipt(
+                bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
+        if fmt == bl.FORMAT:
+            asked = {"flag": args.flag, "environment": args.env, "from": args.start, "to": args.end}
+            return print_blast(bl.verify_blast(
                 bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
         if fmt == pm.FORMAT:
             asked = {"environment": args.env, "from": args.start, "to": args.end}

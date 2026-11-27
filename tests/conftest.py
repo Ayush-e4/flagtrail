@@ -30,6 +30,7 @@ class FakeFlagsmith:
                      Environment(2, "Production", "prod-key", 1, "Explore Project")]
         self.exps: dict[str, list] = {}     # api key -> experiments; absent = experimentation off
         self.metric_defs: dict[str, list] = {}
+        self.people: dict[str, list] = {}   # api key -> identities with traits
 
     def experiments(self, api_key):
         if api_key not in self.exps:
@@ -40,6 +41,9 @@ class FakeFlagsmith:
         if api_key not in self.exps:
             raise FlagsmithError("HTTP 403", 403)
         return copy.deepcopy(self.metric_defs.get(api_key, []))
+
+    def identities(self, api_key, limit):
+        return copy.deepcopy(self.people.get(api_key, []))
 
     def environments(self):
         return list(self.envs)

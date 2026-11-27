@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, cli_experiment, cli_postmortem, cli_receipt
+from . import __version__, cli_blast, cli_experiment, cli_postmortem, cli_receipt
 from . import cli_commands as cmd
 from . import cli_proofs as proofs
 from .ledger import TamperDetected
@@ -133,6 +133,21 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="print the checked result as JSON")
     s.add_argument("-o", "--output", help="also write the proof, for anyone to check")
     s.set_defaults(fn=cli_postmortem.postmortem)
+
+    s = sub.add_parser("blast", help="blast radius: what a population was served for a flag over "
+                       "a period and for how long, every identity evaluated from signed snapshots")
+    s.add_argument("environment", help="name, Project/Name or numeric id")
+    s.add_argument("flag")
+    for opt, dest, what in (("--at", "at", "one moment"), ("--from", "start", "ISO 8601 UTC"),
+                            ("--to", "end", "ISO 8601 UTC (default: the latest checkpoint)")):
+        s.add_argument(opt, dest=dest, help=what)
+    s.add_argument("--last", type=cli_postmortem.duration, help="instead of --from: 30m, 2h, 1d")
+    s.add_argument("--population", metavar="FILE", help="JSON Lines of {identifier, traits, key} "
+                   "(default: every identity Flagsmith holds, with its current traits)")
+    s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
+    s.add_argument("--json", action="store_true", help="print the checked result as JSON")
+    s.add_argument("-o", "--output", help="also write the proof (it names the population)")
+    s.set_defaults(fn=cli_blast.blast)
 
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")

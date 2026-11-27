@@ -30,6 +30,28 @@ from .receipt_verify import COUNTED, FORMAT, verify_receipt
 SETTINGS = ("use_identity_overrides_in_local_eval", "use_identity_composite_key_for_hashing")
 
 
+def opened(e: Entry, flag: str, who: set[str], keys_seen: set[str],
+           seen: list[bool]) -> list[Path]:
+    """What a receipt (or blast radius) opens in one snapshot to evaluate ``flag`` for the
+    identities ``who``; notes each index key, and whether the flag existed."""
+    state = e.data.get("state") or {}
+    f = (state.get("flags") or {}).get(flag) or {}
+    seen.append(bool(f))
+    out: list[Path] = [("state", "settings", s) for s in SETTINGS]
+    ev = state.get("eval")
+    if isinstance(ev, dict):
+        out += [("state", "eval", "env_key"), ("state", "eval", "index_key"),
+                ("state", "eval", "flags", flag)]
+        if isinstance(ev.get("index_key"), str):
+            keys_seen.add(ev["index_key"])
+        for s in f.get("segment_overrides") or {}:
+            out += [("state", "segments", s), ("state", "eval", "segments", s, "key"),
+                    ("state", "eval", "segments", s, "overrides", flag)]
+    out += [("state", "flags", flag, "identity_overrides", i)
+            for i in sorted(who & set(f.get("identity_overrides") or {}))]
+    return out
+
+
 def receipt(ledger: Ledger, environment: str, flag: str, identifier: str, start: str,
             end: str | None = None, *, traits: dict[str, Any] | None = None,
             key: str | None = None) -> dict[str, Any]:
@@ -42,30 +64,14 @@ def receipt(ledger: Ledger, environment: str, flag: str, identifier: str, start:
     traits = check_traits(dict(traits or {}))
     sk = identities.secret(ledger.signer)
     keys_seen: set[str] = set()
-    flag_seen = False
+    seen: list[bool] = []
 
     def extra(e: Entry) -> list[Path]:
-        nonlocal flag_seen
-        state = e.data.get("state") or {}
-        f = (state.get("flags") or {}).get(flag) or {}
-        flag_seen = flag_seen or bool(f)
-        out: list[Path] = [("state", "settings", s) for s in SETTINGS]
-        ev = state.get("eval")
-        if isinstance(ev, dict):
-            out += [("state", "eval", "env_key"), ("state", "eval", "index_key"),
-                    ("state", "eval", "flags", flag)]
-            if isinstance(ev.get("index_key"), str):
-                keys_seen.add(ev["index_key"])
-            for s in f.get("segment_overrides") or {}:
-                out += [("state", "segments", s), ("state", "eval", "segments", s, "key"),
-                        ("state", "eval", "segments", s, "overrides", flag)]
-        if identifier in (f.get("identity_overrides") or {}):
-            out.append(("state", "flags", flag, "identity_overrides", identifier))
-        return out
+        return opened(e, flag, {identifier}, keys_seen, seen)
 
     att = attestation(ledger, environment, flag, start, end, segments=True, count=COUNTED,
                       extra=extra)
-    if not flag_seen:
+    if not any(seen):
         raise ProofError(f"{environment!r} had no flag {flag!r} in that period")
     mine = vrf.public_key(sk).hex()
     proofs = {mine: identities.prove(sk, att["environment_id"], identifier)} \

@@ -153,6 +153,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail log` / `show` / `history <flag>` | Read the trail |
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
+| `flagtrail blast <env> <flag> --last 30m` | Blast radius: how many identities got each outcome of a flag, and for how long, each evaluated from signed snapshots |
 | `flagtrail postmortem <env> --last 2h` | The incident write-up as Markdown, every line checked against the signed log; `-o` writes the proof for anyone to check |
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
 | `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
@@ -230,6 +231,39 @@ which environment they belong to, and identity overrides appear only as a count.
 postmortem.json` checks it anywhere. The MCP tool `postmortem` gives an AI
 agent the same checked facts, and the [skill](skills/flagtrail/SKILL.md) tells
 it to cite an entry number for every claim.
+
+## Who was hit, and for how long
+
+A postmortem says what changed. `flagtrail blast` says who it reached:
+
+```
+flagtrail blast "Demo Shop/Development" new_pricing --last 5m
+#  ✓ blast radius of "new_pricing" in Demo Shop / Development (id 1)
+#    13 identities, stated by flagsmith identities (current traits)
+#    from 2026-11-27T10:24:33.993677Z until the end of the signed log, 34 consecutive entries checked
+#    off: 8 identities, for up to 8s each (1m 6s in all), from 2026-11-27 10:24:33
+#    on: 13 identities, for up to 13s each (1m 48s in all), from 2026-11-27 10:24:33
+#    8 identities were served something different during the window
+#    periods:
+#      10:24:33 for 8s: off: 8 · on: 5
+#      10:24:42 for 5s: on: 13
+#      10:24:47 for 0ms: off: 8 · on: 5
+#  ✓ complete: every identity was evaluated at every snapshot, and no override was left out
+```
+
+That is real output: `new_pricing` was switched on for everyone for a few seconds.
+Five identities already had it on, through the `enterprise` segment, the 20% rollout or
+a hand-placed override. Eight more got it during the toggle. The e2e test
+checks these counts against what Flagsmith's own API serves every identity.
+
+A blast radius is a receipt for many identities at once: one attestation of
+the flag, plus a VRF proof per identity, so nobody's own override can be left
+out. The verifier evaluates every identity at every snapshot the way Flagsmith does and
+adds up the time. By default the population is every identity Flagsmith holds,
+with today's traits. `--population users.jsonl` (`{"identifier", "traits",
+"key"}` per line) states your own, for instance from your user database. The result
+says which source was used. It shows counts only, though the `-o` proof file
+lists the population. `flagtrail check` and `flagtrail-verify` check it offline.
 
 ## Prove one flag, reveal nothing else
 
@@ -359,7 +393,7 @@ answers the same question for an agent and checks the receipt locally.
 
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with twelve tools:
+`flagtrail mcp` is a read-only MCP server with thirteen tools:
 
 - `trail_status`
 - `list_alerts`
@@ -373,8 +407,9 @@ answers the same question for an agent and checks the receipt locally.
 - `experiment_integrity`
 - `served_to`
 - `postmortem`
+- `blast_radius`
 
-`verify_entry`, `proven_flag_timeline`, `experiment_integrity`, `served_to` and `postmortem` check proofs locally against the keys you pin, and against a
+`verify_entry`, `proven_flag_timeline`, `experiment_integrity`, `served_to`, `postmortem` and `blast_radius` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches

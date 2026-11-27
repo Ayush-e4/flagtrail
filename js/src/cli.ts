@@ -15,6 +15,8 @@ import { readFileSync } from "node:fs";
 import { ATTESTATION_FORMAT, type AttestationResult, verifyAttestation } from "./attest.js";
 import { type ConsistencyResult, type InclusionResult, verifyBundle } from "./bundles.js";
 import { canonicalize, type JsonValue } from "./canonical.js";
+import { describeBlast } from "./blast-cli.js";
+import { BLAST_FORMAT, verifyBlast } from "./blast.js";
 import { encodeHex } from "./encoding.js";
 import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
@@ -32,12 +34,13 @@ const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [-
                         [--experiment X --env E]               (experiment proofs: the question asked)
                         [--identity I --flag F --env E]        (receipts: the question asked)
                         [--env E --from T [--to T]]            (postmortems: the question asked)
+                        [--flag F --env E --from T [--to T]]   (blast radius: the question asked)
 
 Verifies a flagtrail inclusion proof, consistency proof, attestation,
-experiment proof, receipt or postmortem against one or more trusted verifier keys (name+keyid+base64key).
+experiment proof, receipt, postmortem or blast radius against one or more trusted verifier keys (name+keyid+base64key).
 Use "-" to read stdin. An attestation that verifies but is incomplete, or an
-experiment proof that verifies but is not clean, or an incomplete receipt or
-postmortem, exits 1.`;
+experiment proof that verifies but is not clean, or an incomplete receipt,
+postmortem or blast radius, exits 1.`;
 
 interface Args {
   file: string;
@@ -186,6 +189,11 @@ function main(argv: readonly string[]): number {
         ...(to === undefined ? {} : { to }) };
       const r = verifyPostmortem(text, args.keys, { origin: args.origin, expect });
       console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "postmortem", ...r }) : describePostmortem(r).join("\n"));
+      return r.complete ? 0 : 1;
+    }
+    if (formatOf(text) === BLAST_FORMAT) {
+      const r = verifyBlast(text, args.keys, { origin: args.origin, expect: args.expect });
+      console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "blast", ...r }) : describeBlast(r).join("\n"));
       return r.complete ? 0 : 1;
     }
     if (formatOf(text) === ATTESTATION_FORMAT) {

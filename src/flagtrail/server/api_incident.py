@@ -1,0 +1,76 @@
+"""Incident routes: the postmortem of a window, and the blast radius of a flag."""
+
+from __future__ import annotations
+
+import threading
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi.params import Depends
+from fastapi.responses import JSONResponse
+
+from .. import blast as bl
+from .. import postmortem as pm
+from ..flagsmith import population
+from ..flagsmith.client import FlagsmithError
+from ..ledger.proofs import ProofError
+from ..queries import resolve_environment
+from ..runtime import Runtime
+
+TEXT = Query(max_length=500)
+PEOPLE = Body(..., embed=True, max_length=population.MAX_IDENTITIES)
+
+
+def add_incident_routes(app: FastAPI, rt: Runtime, guarded: list[Depends],
+                        lock: threading.Lock) -> None:
+    def one_at_a_time() -> None:
+        if not lock.acquire(blocking=False):
+            raise HTTPException(429, "another attestation is already running; try again shortly")
+
+    def answer(make: Any, name: str) -> JSONResponse:
+        one_at_a_time()
+        try:
+            bundle = make()
+        except ProofError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except (ValueError, FlagsmithError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            lock.release()
+        return JSONResponse(bundle, headers={
+            "Content-Disposition": f'attachment; filename="flagtrail-{name}.json"'})
+
+    @app.get("/api/postmortem", dependencies=guarded)
+    def postmortem(environment: str = TEXT, start: str = Query(alias="from", max_length=64),
+                   end: str | None = Query(None, alias="to", max_length=64)) -> JSONResponse:
+        return answer(lambda: pm.postmortem(rt.ledger, environment, start, end), "postmortem")
+
+    def flagsmith_people(environment: str) -> list[dict[str, Any]]:
+        client = rt.recorder.client
+        if client is None:
+            raise ValueError("flagtrail has no Flagsmith connection; post a population instead")
+        env_id = resolve_environment(rt.ledger, environment)
+        env = next((e for e in client.environments() if str(e.id) == env_id), None)
+        if env is None:
+            raise ValueError(f"Flagsmith has no environment {environment!r}")
+        return population.from_flagsmith(client, env.api_key)
+
+    @app.get("/api/blast", dependencies=guarded)
+    def blast_flagsmith(environment: str = TEXT, flag: str = Query(max_length=500),
+                        start: str = Query(alias="from", max_length=64),
+                        end: str | None = Query(None, alias="to", max_length=64)) -> JSONResponse:
+        """Over every identity Flagsmith holds for the environment, with current traits."""
+        return answer(lambda: bl.blast(rt.ledger, environment, flag, start, end,
+                                       flagsmith_people(environment),
+                                       "flagsmith identities (current traits)"), "blast")
+
+    @app.post("/api/blast", dependencies=guarded)
+    def blast_stated(environment: str = TEXT, flag: str = Query(max_length=500),
+                     start: str = Query(alias="from", max_length=64),
+                     end: str | None = Query(None, alias="to", max_length=64),
+                     identities: list[dict[str, Any]] = PEOPLE) -> JSONResponse:
+        """Over a population the caller states: [{identifier, traits, key?}]."""
+        def make() -> dict[str, Any]:
+            people = population._bounded([population._one(p) for p in identities])
+            return bl.blast(rt.ledger, environment, flag, start, end, people, "stated by the caller")
+        return answer(make, "blast")
