@@ -33,6 +33,7 @@ log = logging.getLogger("flagtrail.recorder")
 
 SNAPSHOT = "flagsmith.snapshot"
 ALERT = "flagtrail.alert"
+EXPLAINED = "flagtrail.explained"  # reports that arrived after the snapshot they explain
 
 
 @dataclass
@@ -129,6 +130,9 @@ class Recorder:
                 used = {id(r) for m in matches for r in m}
                 left = [r for r in left if id(r) not in used]
                 self.suspects.remove(s)
+                by = sorted({r.seq for m in matches for r in m})  # signed, so postmortems see it
+                self.ledger.append(EXPLAINED, {"environment_id": env_id, "snapshot": s.seq,
+                                               "explained_by": by})
                 self._claim(s.seq, env_id, s.changes, min(r.wall for m in matches for r in m))
 
     def _claim(self, seq: int, env_id: int, changes: list[dict[str, Any]], since: float) -> None:
