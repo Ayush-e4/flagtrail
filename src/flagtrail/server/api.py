@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .. import attest, incident, queries
 from .. import experiment as exp
+from .. import postmortem as pm
 from .. import receipt as rcpt
 from ..attacks import ATTACKS, run_attack
 from ..ledger import disclose, inclusion_bundle
@@ -156,6 +157,21 @@ def add_api_routes(app: FastAPI, rt: Runtime, guarded: list[Depends]) -> None:
             attest_lock.release()
         return JSONResponse(bundle, headers={
             "Content-Disposition": 'attachment; filename="flagtrail-receipt.json"'})
+
+    @app.get("/api/postmortem", dependencies=guarded)
+    def postmortem(environment: str = TEXT, start: str = Query(alias="from", max_length=64),
+                   end: str | None = Query(None, alias="to", max_length=64)) -> JSONResponse:
+        _one_at_a_time(attest_lock, "attestation")
+        try:
+            bundle = pm.postmortem(rt.ledger, environment, start, end)
+        except ProofError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        finally:
+            attest_lock.release()
+        return JSONResponse(bundle, headers={
+            "Content-Disposition": 'attachment; filename="flagtrail-postmortem.json"'})
 
     @app.get("/api/flags/{flag}/history", dependencies=guarded)
     def history(flag: str, environment: str | None = Query(None, max_length=500),

@@ -9,8 +9,10 @@ from typing import Any
 
 from . import attest as att
 from . import experiment as ex
+from . import postmortem as pm
 from . import receipt as rc
 from .cli_experiment import print_experiment
+from .cli_postmortem import print_postmortem
 from .cli_receipt import print_receipt
 from .cli_support import _config, _dump, _ledger, _origin, _trust
 from .config import Config
@@ -52,6 +54,10 @@ def check(args: argparse.Namespace) -> int:
         if fmt == rc.FORMAT:
             asked = {"identity": args.identity, "flag": args.flag, "environment": args.env}
             return print_receipt(rc.verify_receipt(
+                bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
+        if fmt == pm.FORMAT:
+            asked = {"environment": args.env, "from": args.start, "to": args.end}
+            return print_postmortem(pm.verify_postmortem(
                 bundle, *keys, expect={k: v for k, v in asked.items() if v is not None}))
         if fmt == ex.FORMAT:
             asked = {"experiment": args.experiment, "environment": args.env}

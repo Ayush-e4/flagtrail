@@ -301,6 +301,91 @@ stated (`traits_unstated`, evaluated as not set). The receipt is **complete**
 if there are no problems. Verifiers take the question asked (`expect`:
 identity, flag, environment) and refuse a receipt about another.
 
+### Postmortem: `flagtrail-postmortem-v1`
+
+Everything that happened to one environment over a window, with each statement
+derived by the verifier from signed entries.
+
+```json
+{"format": "flagtrail-postmortem-v1", "origin": "...", "tree_size": 120, "checkpoint": "<signed note>",
+ "environment_id": 2, "window": {"from": "2026-11-26T02:00:00.000000Z", "to": "2026-11-26T03:00:00.000000Z"},
+ "entries": [{"index": 812, "entry": "<entry JSON>", "disclosures": ["..."], "proof": ["<base64>"]}]}
+```
+
+**Range.** As for an attestation, the entries are consecutive, each proven
+against the one checkpoint, and they start at the last snapshot of the environment at
+or before `from`. They run until the first entry after `to` plus **120 seconds**
+(the *settle* period: an alert about a change arrives after its grace period),
+or to the end of the signed log. `to: null` means the end of the signed log.
+
+**What is disclosed.** A report is a `flagsmith.flag` or `flagsmith.audit`
+entry. Its *scope* is `environment` if its `environment_id` is this
+environment's, `project` if `environment_id` is null and `project` is this
+project's name, `unscoped` if both are null (v2 `NEW_VERSION_PUBLISHED`), and
+otherwise it belongs to another environment. An entry is *the environment's* if it
+is a snapshot of it, or a report with a scope.
+
+* Snapshots of the environment: `environment`, `environment_id`, `project`,
+  `fields`, `explained_by`, `previous`, `state.segments`, `state.settings`,
+  `state.experiments` (if present), and every field of every flag, except that
+  `identity_overrides` is opened with no members (a count). Exactly two top-level
+  members (`state_hash`, `changes`) and two `state` members (`environment`,
+  `eval`) stay hidden.
+* Other snapshots: `environment_id`.
+* The environment's reports: everything, except `before.identity` and
+  `after.identity` (which customer an identity-level change was for).
+* Other reports: `environment_id` and `project`.
+* `flagtrail.explained` entries (`{environment_id, snapshot, explained_by}`,
+  written when a report arrives after the snapshot it explains): in full if
+  about this environment, otherwise `environment_id`.
+* An alert *concerns* the environment unless
+  `context.groups` is a fully disclosed non-empty array whose members all name
+  another, non-null `environment_id`, or `about` is the `seq` of an entry in the
+  bundle that isn't the environment's. Concerning alerts: everything, except
+  members of each `context.changes[i]` other than `path` and `op`. Other alerts:
+  `code`, `severity`, `about`, `context.groups[*].environment_id`.
+* Anything else: nothing beyond kind and time.
+
+**Verifying one.** Check every entry as for an attestation, then derive:
+
+1. **What was served** at each snapshot of the environment: `{flags, segments,
+   settings, experiments?}` with each flag's `identity_overrides` replaced by its
+   count (disclosed members plus hidden ones).
+2. **Changes:** for each snapshot inside the window, the difference from the
+   previous snapshot of the environment. This uses a recursive walk over object keys in
+   UTF-16 order, and non-objects are compared by their JCS form. Each change is
+   `{seq, at, op, path: [keys], before, after, flag, verdict, reported_by, alerts}`.
+   Its verdict is `uncorroborated` if an `UNCORROBORATED_CHANGE` alert about
+   the snapshot lists a change whose `path` equals the change's dotted path or is a prefix of it
+   (or the other way round). If not, `silent` for a `SILENT_CHANGE` alert listed that
+   way. If not, `reported` if the snapshot's `explained_by`, together with the
+   `explained_by` of the environment's `flagtrail.explained` entries for it, is
+   not empty, and otherwise `unexplained`. `reported_by` is the `explained_by` reports about
+   the change's flag, or all of them if none name it.
+3. **Reports:** the environment's reports inside the window, and any linked
+   from a change.
+4. **Alerts:** concerning alerts inside the window, plus those in the settle
+   period whose `about` is an entry inside the window. `alerts_elsewhere`
+   counts the other alerts inside the window.
+5. A **summary:** counts per verdict, the flags changed, the actors of the
+   reports, and the number of alerts and critical alerts.
+
+**Problems** (the postmortem is **complete** only with none):
+
+* any withholding beyond the above;
+* a report, `flagtrail.explained` entry or alert that doesn't disclose its scope;
+* a concerning alert whose `context.changes` isn't a full array of members that
+  each disclose `path` and `op`;
+* a snapshot whose `previous` isn't the previous snapshot of the environment;
+* an `explained_by` that names an entry in the bundle which is no report of
+  the environment;
+* entries out of time order;
+* a range that starts after `from`, or stops before the window and settle
+  period end without reaching the end of the signed log.
+
+Verifiers take the question asked (`expect`: environment, from, to) and refuse
+a postmortem about another.
+
 ### Consistency: `flagtrail-consistency-v1`
 
 ```json

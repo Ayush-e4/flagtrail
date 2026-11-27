@@ -30,6 +30,7 @@ Prefer the MCP server. It is read-only, and it checks proofs locally:
 | `verify_entry(seq)` | Checks the entry's signed proof against the pinned keys, and against a witness if configured |
 | `proven_flag_timeline(environment, flag, start, end?)` | Was a flag on or off over a period? Every change to it, checked locally against a signed attestation. Only trust `complete: true` |
 | `served_to(environment, flag, identity, start, end?, traits?)` | What one customer was served, and why, from a signed receipt checked locally. Reveals nothing about anyone else. Only trust `complete: true` |
+| `postmortem(environment, start, end?)` | Write the incident up: every change to what was served in the window, who reported it (or `silent`), Flagsmith's reports and every alert, derived locally from a signed proof. Only trust `complete: true` |
 | `experiment_integrity(environment, experiment)` | Was a Flagsmith experiment run as planned? Pre-registration, a frozen plan and an unchanged split, checked locally against a signed proof. Only trust a result whose `clean` is true |
 
 Without MCP, use the CLI on a host that has the trail, or a copy of it:
@@ -40,6 +41,7 @@ Without MCP, use the CLI on a host that has the trail, or a copy of it:
 | `flagtrail history <flag> [--env NAME]` | One flag's history |
 | `flagtrail at <environment> <ISO time>` | What an environment served at that time |
 | `flagtrail diff <environment> <from> [<to>]` | What changed in a window |
+| `flagtrail postmortem <env> --last 2h` (or `--from … --to …`) `[-o file]` | The postmortem as Markdown, checked against the signed log; `-o` also writes the proof |
 | `flagtrail show <seq>` | One entry in full |
 | `flagtrail verify` | Whole-trail audit; exit 1 means tampered |
 | `flagtrail prove <seq> -o proof.json` | Write a proof that anyone can check |
@@ -97,6 +99,32 @@ Call `what_changed(environment, "<a little before 02:10>")`. Each served change
 in the `changes` list should match an entry in `reported`. A change with no
 report, or anything in `alerts`, is the lead to follow. Then use
 `flag_history` for each changed flag.
+
+### "Write the postmortem for last night's incident"
+
+1. Call `trail_status`. If the trail isn't intact, the postmortem starts there.
+2. Call `postmortem(environment, "<a little before the first symptom>", "<after
+   recovery>")`. If `verified` is false or `complete` is false, say so first and
+   list the `problems`.
+3. Write it from the result only, in this order:
+   - **Summary:** one or two sentences from `summary`: how many changes, how many
+     `silent` or `uncorroborated`, which flags, and who.
+   - **Timeline:** one line per item in `changes`, in time order: the time (UTC), the
+     flag, before → after, the verdict, and who (`reports` linked in `reported_by`).
+     Cite the snapshot `#seq` and the report `#seq`.
+   - **What nobody reported:** every `silent` or `uncorroborated` change, with
+     the alert `#seq`. These changes bypassed Flagsmith's API, or the webhook was
+     forged. Say so plainly.
+   - **Alerts:** each one, with code, time and `#seq`. Mention `alerts_elsewhere`
+     if it isn't 0 (other environments; their contents aren't in this proof).
+   - **Evidence:** "Every line was checked against the signed log (N entries)",
+     plus whether it was `witnessed`. The operator can hand anyone the same proof:
+     `flagtrail postmortem <env> --from … --to … -o postmortem.json`, checked with
+     `flagtrail check` or `npx -p flagtrail flagtrail-verify`.
+4. Don't add causes, impact or fixes the facts don't show. Ask the human for them,
+   and mark them as their account.
+5. `identity_overrides` changes appear as counts (`1 → 2`): which customer stays
+   private. Use `served_to` if the human needs one customer's view.
 
 ### "What was Production serving at time T?"
 
@@ -176,7 +204,8 @@ trustworthy. Unwitnessed ones only prove what the signing key signed.
 
 ### Evidence for an auditor or postmortem
 
-For each claim, give the entry `seq`, its `at` time, and the result of
+Prefer `postmortem` (above): every claim in it is already checked. Otherwise,
+for each claim, give the entry `seq`, its `at` time, and the result of
 `verify_entry`. For a whole period, the operator runs `flagtrail export --from
 … --to …`. That command writes an evidence pack that verifies offline.
 

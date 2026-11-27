@@ -67,6 +67,17 @@ export {
   type Served,
 } from "./experiment.js";
 export {
+  POSTMORTEM_FORMAT,
+  SETTLE_SECONDS,
+  verifyPostmortem,
+  type PostmortemAlert,
+  type PostmortemChange,
+  type PostmortemExpectation,
+  type PostmortemReport,
+  type PostmortemResult,
+  type PostmortemSummary,
+} from "./postmortem.js";
+export {
   RECEIPT_FORMAT,
   verifyReceipt,
   type ReceiptExpectation,

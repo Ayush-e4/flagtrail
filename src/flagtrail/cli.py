@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 
-from . import __version__, cli_experiment, cli_receipt
+from . import __version__, cli_experiment, cli_postmortem, cli_receipt
 from . import cli_commands as cmd
 from . import cli_proofs as proofs
 from .ledger import TamperDetected
@@ -123,13 +123,24 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-o", "--output")
     s.set_defaults(fn=cli_receipt.receipt)
 
+    s = sub.add_parser("postmortem", help="what happened to an environment over a period, as "
+                       "Markdown, every line checked against the signed log")
+    s.add_argument("environment", help="name, Project/Name or numeric id")
+    s.add_argument("--from", dest="start", help="ISO 8601 UTC")
+    s.add_argument("--to", dest="end", help="ISO 8601 UTC (default: up to the latest checkpoint)")
+    s.add_argument("--last", type=cli_postmortem.duration, help="instead of --from: 30m, 2h, 1d")
+    s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
+    s.add_argument("--json", action="store_true", help="print the checked result as JSON")
+    s.add_argument("-o", "--output", help="also write the proof, for anyone to check")
+    s.set_defaults(fn=cli_postmortem.postmortem)
+
     s = sub.add_parser("check", help="verify a proof file offline (no database needed)")
     s.add_argument("file")
     s.add_argument("--key", action="append", default=[], help="trusted key (FLAGTRAIL_TRUSTED_KEYS)")
     s.add_argument("--origin", help="expected log origin (FLAGTRAIL_ORIGIN)")
     for opt, dest, what in (("--flag", "flag", "flag"), ("--env", "env", "environment"),
                             ("--from", "start", "start time"), ("--to", "end", "end time")):
-        s.add_argument(opt, dest=dest, help=f"attestations: refuse one for any other {what}")
+        s.add_argument(opt, dest=dest, help=f"attestations, postmortems: refuse one for any other {what}")
     s.add_argument("--experiment", help="experiment proofs: refuse one for any other experiment")
     s.add_argument("--identity", help="receipts: refuse one for any other identity")
     s.set_defaults(fn=proofs.check)

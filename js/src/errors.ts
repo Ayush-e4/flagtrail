@@ -16,7 +16,8 @@ export type ErrorCode =
   | "DISCLOSURE_REJECTED"
   | "ATTESTATION_REJECTED"
   | "EXPERIMENT_REJECTED"
-  | "RECEIPT_REJECTED";
+  | "RECEIPT_REJECTED"
+  | "POSTMORTEM_REJECTED";
 
 export class FlagtrailError extends Error {
   readonly code: ErrorCode;

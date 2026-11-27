@@ -48,6 +48,7 @@ and it makes its own history impossible to rewrite quietly.
 | edits, deletes, reorders or rewrites flagtrail's own records | `TRAIL_TAMPERED` (`ENTRY_MODIFIED`, `HISTORY_REWRITTEN`, …), and signing stops until the problem is resolved |
 | restores an old backup of the trail, or swaps the signing key | `LOG_ROLLED_BACK`, or refuses to start |
 | edits an experiment's hypothesis or metrics after the start, or moves its split | `SILENT_CHANGE` at once, and `flagtrail experiment` reports the run **NOT CLEAN** |
+| leaves a change or an alert out of a postmortem | the postmortem is **incomplete**: its entries are consecutive and signed, so nothing can be dropped quietly |
 | leaves a customer's own override out of the receipt that says what they were served | the receipt is **incomplete**: a VRF proof shows the customer is in the snapshot's override index |
 
 Every row above is exercised against a real Flagsmith in
@@ -152,6 +153,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail log` / `show` / `history <flag>` | Read the trail |
 | `flagtrail at <env> <time>` | What an environment served at a moment, with proof |
 | `flagtrail diff <env> <from> [<to>]` | What changed in what it served, plus reports and alerts in between |
+| `flagtrail postmortem <env> --last 2h` | The incident write-up as Markdown, every line checked against the signed log; `-o` writes the proof for anyone to check |
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
 | `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
 | `flagtrail experiment <env> <experiment>` | Prove a Flagsmith experiment ran as planned: pre-registered, plan and split unchanged |
@@ -175,6 +177,59 @@ proof.json`. Anywhere else, use the dependency-light
 npx -p flagtrail flagtrail-verify proof.json --key 'flagtrail+…' --origin flagtrail.example.com/prod
 npx -p flagtrail flagtrail-verify witness --url https://flagtrail.example.com --state prod.witness --key 'flagtrail+…' --origin …
 ```
+
+## Write the postmortem in 30 seconds
+
+Pick the environment and the window. flagtrail writes the incident up as
+Markdown, ready to paste into the incident doc:
+
+```
+flagtrail postmortem "Demo Shop/Development" --from 2026-11-27T09:51:00Z --to 2026-11-27T09:52:00Z -o postmortem.json
+# Postmortem: Demo Shop / Development
+#
+# 2026-11-27 09:51:00 UTC to 2026-11-27 09:52:00 UTC. Every line below was checked against the signed log (10 consecutive entries, …).
+#
+# ## Summary
+# - 2 change(s) to what was served, **1 that Flagsmith never properly reported**
+# - flags touched: `banner_text`, `new_checkout`
+# - made by: `admin@flagtrail.demo`
+# - 1 alert(s), 1 critical
+#
+# ## What changed
+# - 2026-11-27 09:51:13 UTC, snapshot #25: `flags.new_checkout.enabled`: `true` → `false`: reported (report #27)
+# - 2026-11-27 09:51:18 UTC, snapshot #29: `flags.banner_text.enabled`: `false` → `true`: **SILENT: nobody reported it**
+#
+# ## What Flagsmith reported
+# - 2026-11-27 09:51:15 UTC, #27: `admin@flagtrail.demo` `FLAG_UPDATED` on `new_checkout`
+#
+# ## Alerts
+# - 2026-11-27 09:51:39 UTC, #30: **SILENT_CHANGE** (critical): Silent change in Demo Shop / Development
+#
+# ## Verdict
+# - ✓ complete: nothing about this environment in that window was left out
+```
+
+That is real output from the demo stack: one toggle through Flagsmith's API,
+then one `UPDATE` straight in its database. `--last 2h` works in place of
+`--from/--to`.
+
+No line in the write-up is the server's word for it. `postmortem.json` holds every entry of
+the window, each with an inclusion proof against one signed checkpoint, and
+the verifier derives the write-up from those entries itself:
+
+- **What changed** is recomputed from consecutive snapshots of what was served.
+- **Who** comes from Flagsmith's own signed reports, linked by the recorder
+  when it saw them (including webhooks that arrive after the change).
+- **Silent** and **uncorroborated** come from alerts signed into the trail.
+- **Nothing is left out**: the entries are consecutive, and anything about
+  this environment that is withheld makes the postmortem **incomplete**.
+
+The proof shows nothing about other environments or customers. Their entries show only
+which environment they belong to, and identity overrides appear only as a count.
+`flagtrail check postmortem.json` or `npx -p flagtrail flagtrail-verify
+postmortem.json` checks it anywhere. The MCP tool `postmortem` gives an AI
+agent the same checked facts, and the [skill](skills/flagtrail/SKILL.md) tells
+it to cite an entry number for every claim.
 
 ## Prove one flag, reveal nothing else
 
@@ -304,7 +359,7 @@ answers the same question for an agent and checks the receipt locally.
 
 ## For AI agents
 
-`flagtrail mcp` is a read-only MCP server with eleven tools:
+`flagtrail mcp` is a read-only MCP server with twelve tools:
 
 - `trail_status`
 - `list_alerts`
@@ -317,8 +372,9 @@ answers the same question for an agent and checks the receipt locally.
 - `proven_flag_timeline`
 - `experiment_integrity`
 - `served_to`
+- `postmortem`
 
-`verify_entry`, `proven_flag_timeline`, `experiment_integrity` and `served_to` check proofs locally against the keys you pin, and against a
+`verify_entry`, `proven_flag_timeline`, `experiment_integrity`, `served_to` and `postmortem` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches

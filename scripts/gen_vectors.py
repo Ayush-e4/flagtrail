@@ -61,6 +61,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         rec = receipt_vectors(signer, Path(tmp))
     (OUT / "receipt.json").write_text(json.dumps(rec, indent=2, ensure_ascii=False) + "\n")
+    from gen_vectors_pm import postmortem_vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        pm = postmortem_vectors(signer, Path(tmp))
+    (OUT / "postmortem.json").write_text(json.dumps(pm, indent=2, ensure_ascii=False) + "\n")
     print(f"wrote vectors to {OUT}")
 
 

@@ -179,6 +179,18 @@ plan around them.
   an identity whose identifier looks like a number but isn't written as one
   (`007`, `3.25`) doesn't get its identity override. A receipt shows the
   override, which is what remote evaluation serves.
+- **A postmortem's verdicts are the recorder's.** "Reported" means the recorder
+  matched a signed Flagsmith report to the change when it saw it. "Silent" and
+  "uncorroborated" come from its signed alerts. The verifier checks that none of
+  them was withheld or altered, not the recorder's matching itself. A change in
+  the last few seconds of the signed log may still read "unexplained", because
+  its verdict isn't due yet.
+- **Postmortems show alerts as written.** A concerning alert is disclosed in
+  full, except each change's values, and its `detail` text names what changed.
+  For an identity override changed in the database, that includes the
+  customer's identifier. Alerts with no environment (trail tampering, Flagsmith
+  audit edits) appear in every environment's postmortem, and so do
+  organisation-level audit records such as logins.
 - **Experiments are read from the Admin API**, which needs a token with
   environment-admin rights and `EXPERIMENTATION_ENABLED` on the Flagsmith side.
   Without both, snapshots simply hold no experiments.

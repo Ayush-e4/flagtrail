@@ -20,6 +20,8 @@ import { FlagtrailError } from "./errors.js";
 import type { VerifierKey } from "./note.js";
 import { describeExperiment } from "./experiment-cli.js";
 import { EXPERIMENT_FORMAT, verifyExperiment } from "./experiment.js";
+import { describePostmortem } from "./postmortem-cli.js";
+import { POSTMORTEM_FORMAT, verifyPostmortem } from "./postmortem.js";
 import { describeReceipt } from "./receipt-cli.js";
 import { RECEIPT_FORMAT, verifyReceipt } from "./receipt.js";
 import { runWitness } from "./witness-cli.js";
@@ -29,11 +31,13 @@ const USAGE = `Usage: flagtrail-verify <bundle.json | -> --key <verifier key> [-
                         [--flag F --env E --from T [--to T]]   (attestations: the question asked)
                         [--experiment X --env E]               (experiment proofs: the question asked)
                         [--identity I --flag F --env E]        (receipts: the question asked)
+                        [--env E --from T [--to T]]            (postmortems: the question asked)
 
 Verifies a flagtrail inclusion proof, consistency proof, attestation,
-experiment proof or receipt against one or more trusted verifier keys (name+keyid+base64key).
+experiment proof, receipt or postmortem against one or more trusted verifier keys (name+keyid+base64key).
 Use "-" to read stdin. An attestation that verifies but is incomplete, or an
-experiment proof that verifies but is not clean, or an incomplete receipt, exits 1.`;
+experiment proof that verifies but is not clean, or an incomplete receipt or
+postmortem, exits 1.`;
 
 interface Args {
   file: string;
@@ -174,6 +178,14 @@ function main(argv: readonly string[]): number {
         ...(flag === undefined ? {} : { flag }), ...(environment === undefined ? {} : { environment }) };
       const r = verifyReceipt(text, args.keys, { origin: args.origin, expect });
       console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "receipt", ...r }) : describeReceipt(r).join("\n"));
+      return r.complete ? 0 : 1;
+    }
+    if (formatOf(text) === POSTMORTEM_FORMAT) {
+      const { environment, from, to } = args.expect;
+      const expect = { ...(environment === undefined ? {} : { environment }), ...(from === undefined ? {} : { from }),
+        ...(to === undefined ? {} : { to }) };
+      const r = verifyPostmortem(text, args.keys, { origin: args.origin, expect });
+      console.log(args.json ? JSON.stringify({ ok: r.complete, kind: "postmortem", ...r }) : describePostmortem(r).join("\n"));
       return r.complete ? 0 : 1;
     }
     if (formatOf(text) === ATTESTATION_FORMAT) {
