@@ -104,6 +104,13 @@ keys are always pinned by whoever runs the check.
 8. **Use a strong webhook secret** (32+ random bytes) and rotate it if
    Flagsmith's database may have been read. Flagsmith stores it in plaintext.
 9. **Leave demo mode off** in production (`FLAGTRAIL_DEMO`).
+10. **Never expose the demo or the showcase.** `compose.yaml` and
+    `compose.showcase.yaml` use published demo passwords and bind every port
+    to `127.0.0.1`. The showcase apps (Coppervale, Pinewick) have no sign-in
+    and no CSRF protection, on purpose: they are fictional, single-user, and
+    exist to be changed behind Flagsmith's back. `deploy/demo/scenes.sh`
+    writes straight into the demo Flagsmith's database. For a real deployment,
+    use `install.sh attach` or `deploy/sidecar.compose.yaml`.
 
 `GET /api/status` lists the security posture. Each weak setting appears with a
 severity, so a weak deployment is never mistaken for a strong one.
