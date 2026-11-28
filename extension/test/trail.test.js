@@ -59,3 +59,19 @@ test("the content script never writes HTML", async () => {
     assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/, f);
   }
 });
+
+test("an explained silent change turns amber and names who, but stays silent", () => {
+  const silent = { ...change(7, "b", "silent", "2026-11-27T11:50:00Z"),
+    explanations: [{ seq: 9, at: "2026-11-27T11:55:00Z", by: "ops@example.com", by_verified: true, text: "Outage fix, OPS-12" }] };
+  const f = flags(result([silent]));
+  const b = badge(f.get("b"), NOW);
+  assert.equal(b.tone, "warn");
+  assert.equal(b.text, "⚠ silent change 10m ago · explained by ops@example.com");
+  assert.match(b.title, /Explained afterwards: Outage fix, OPS-12/);
+  assert.equal(f.get("b").verdict, "silent");
+  const stated = { ...silent, explanations: [{ ...silent.explanations[0], by: "bob", by_verified: false }] };
+  assert.match(badge(flags(result([stated])).get("b"), NOW).text, /explained by bob \(stated\)$/);
+  const half = flags(result([silent, change(8, "b", "silent", "2026-11-27T11:52:00Z")]));
+  assert.equal(badge(half.get("b"), NOW).tone, "bad"); // one silent change still unexplained
+  assert.match(banner(result([silent]), { ok: true, code: "GREW" }, NOW).lines[0], /explained afterwards by ops@example\.com$/);
+});

@@ -19,6 +19,14 @@ export interface ComplianceChange extends PostmortemChange {
 export interface ComplianceException {
   readonly kind: string; readonly seq: number | null; readonly at: string;
   readonly flag: string | null; readonly path: readonly string[] | null; readonly detail: string;
+  /** Who explained a change that went around the process: words, never a pass. */
+  readonly explained_by?: readonly ExplainedBy[];
+}
+export interface ExplainedBy { readonly by: string; readonly by_verified: boolean }
+
+function explainedBy(c: object): ExplainedBy[] {
+  const xs = (c as { explanations?: readonly ExplainedBy[] }).explanations ?? [];
+  return xs.map((x) => ({ by: x.by, by_verified: x.by_verified }));
 }
 export interface ComplianceControl {
   readonly id: string; readonly title: string; readonly clauses: readonly string[];
@@ -107,7 +115,7 @@ export function assess(r: {
     changes.push({ ...c, actors, attribution: who });
     const where = { seq: c.seq, at: c.at, flag: c.flag, path: c.path };
     const rule = Object.hasOwn(PROCESS, c.verdict) ? PROCESS[c.verdict] : undefined;
-    if (rule) found.push({ kind: rule[0], ...where, detail: rule[1] });
+    if (rule) found.push({ kind: rule[0], ...where, detail: rule[1], explained_by: explainedBy(c) });
     else if (who === "api_key") {
       found.push({ kind: "API_KEY", ...where, detail: `made with an API key (${actors.join(", ") || "unnamed"}), not by a named person` });
     } else if (who === "unknown") found.push({ kind: "UNATTRIBUTED", ...where, detail: "no report names who made it" });

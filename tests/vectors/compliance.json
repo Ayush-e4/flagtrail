@@ -789,7 +789,8 @@
               "checkout",
               "value"
             ],
-            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)"
+            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)",
+            "explained_by": []
           },
           {
             "kind": "AUDIT_LOG_ALTERED",
@@ -2064,7 +2065,8 @@
               "checkout",
               "value"
             ],
-            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)"
+            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)",
+            "explained_by": []
           },
           {
             "kind": "AUDIT_LOG_ALTERED",
@@ -3339,7 +3341,8 @@
               "checkout",
               "value"
             ],
-            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)"
+            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)",
+            "explained_by": []
           },
           {
             "kind": "AUDIT_LOG_ALTERED",
@@ -4708,7 +4711,8 @@
               "checkout",
               "value"
             ],
-            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)"
+            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)",
+            "explained_by": []
           },
           {
             "kind": "MONITORING_GAP",
@@ -5842,7 +5846,8 @@
               "search",
               "enabled"
             ],
-            "detail": "changed with no report linked to it"
+            "detail": "changed with no report linked to it",
+            "explained_by": []
           },
           {
             "kind": "AUDIT_LOG_ALTERED",
@@ -7105,7 +7110,8 @@
               "checkout",
               "value"
             ],
-            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)"
+            "detail": "changed what users were served, and Flagsmith never reported it (a direct database edit, or a change nothing logged)",
+            "explained_by": []
           },
           {
             "kind": "AUDIT_LOG_ALTERED",

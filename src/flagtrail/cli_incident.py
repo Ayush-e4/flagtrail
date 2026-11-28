@@ -1,10 +1,12 @@
-"""The CLI's incident and audit commands: postmortem, blast radius, compliance, replay."""
+"""The CLI's incident and audit commands: postmortem, blast radius, compliance, replay,
+explain."""
 
 from __future__ import annotations
 
 from typing import Any
 
 from . import cli_blast, cli_compliance, cli_postmortem, cli_timemachine
+from .cli_explain import add_explain_command
 
 
 def add_incident_commands(sub: Any) -> None:
@@ -56,3 +58,5 @@ def add_incident_commands(sub: Any) -> None:
     s.add_argument("-o", "--output", help="write the environment document (for an SDK's "
                    "offline mode) instead of serving it")
     s.set_defaults(fn=cli_timemachine.replay)
+
+    add_explain_command(sub)

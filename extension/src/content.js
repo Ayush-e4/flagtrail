@@ -100,6 +100,8 @@
     const who = c.who.length ? c.who.join(", ") : c.verdict === "silent" ? "nobody (no webhook, no audit log)" : "unknown";
     li.append(el("span", "flagtrail-when", when(c.at)), el("code", "", c.line),
       el("span", "flagtrail-who", `${c.verdict} · ${who} · entry #${c.seq}`));
+    const form = globalThis.flagtrailExplain?.(c, { el, ask, key: () => key, done: () => { loadedAt = 0; load(); } });
+    if (form) li.append(form);
     return li;
   }
 

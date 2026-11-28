@@ -49,10 +49,14 @@ class TrailClient:
                              "or set FLAGTRAIL_MCP_ALLOW_HTTP=1 on a trusted network")
         self.token, self.timeout = token, timeout
 
-    def raw(self, path: str) -> bytes:
+    def raw(self, path: str, payload: Any = None) -> bytes:
         headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+        body = None if payload is None else json.dumps(payload).encode()
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         try:
-            return http.request(f"{self.base}{path}", headers=headers, timeout=self.timeout,
+            return http.request(f"{self.base}{path}", method="GET" if body is None else "POST",
+                                body=body, headers=headers, timeout=self.timeout,
                                 max_bytes=MAX_BYTES)
         except urllib.error.HTTPError as exc:
             try:

@@ -145,6 +145,16 @@ def test_flagsmith_shows_what_flagtrail_can_prove(stack: Stack, browser: Any) ->
     with page.expect_download() as got:
         page.click("text=Download proof")
     assert got.value.suggested_filename == f"flagtrail-attestation-{SILENT}.json"
+
+    # Explain it from the panel: signed with the admin's own Flagsmith session, so verified.
+    before = stack.size()
+    page.click(".flagtrail-panel .flagtrail-link")
+    page.fill(".flagtrail-panel .flagtrail-textarea", "Fixed checkout in SQL during the outage, OPS-12")
+    page.click(".flagtrail-panel .flagtrail-explain .flagtrail-button")
+    page.wait_for_selector("text=Explained by admin@flagtrail.demo (verified by Flagsmith)", timeout=45_000)
+    said = [e for e in stack.since(before) if e["kind"] == "flagtrail.explanation"]
+    assert [(e["data"]["by"], e["data"]["by_verified"]) for e in said] == [(EMAIL, True)]
+    assert "OPS-12" in said[0]["data"]["text"]
     page.close()
 
 

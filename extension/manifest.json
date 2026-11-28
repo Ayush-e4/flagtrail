@@ -10,7 +10,7 @@
   "background": { "service_worker": "src/background.js", "type": "module" },
   "content_scripts": [{
     "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://app.flagsmith.com/*"],
-    "js": ["src/content.js"],
+    "js": ["src/explain.js", "src/content.js"],
     "css": ["src/content.css"],
     "run_at": "document_idle"
   }],

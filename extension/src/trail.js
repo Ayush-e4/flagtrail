@@ -35,6 +35,11 @@ export function changeLine(c) {
   return `${where}: ${clip(text(c.before), 40)} → ${clip(text(c.after), 40)}`;
 }
 
+/** Who explained a change nobody reported, afterwards: "alice@shop.com" or "bob (stated)". */
+export function explainedBy(c) {
+  return (c.explanations ?? []).map((x) => (x.by_verified ? x.by : `${x.by} (stated)`));
+}
+
 /** Who made a change: the actors of the signed reports that explain it. */
 export function actorsOf(change, reports) {
   const bySeq = new Map(reports.map((r) => [r.seq, r]));
@@ -67,6 +72,13 @@ export function badge(f, now = Date.now()) {
   const when = ago(last.at, now);
   const worst = f.changes.find((c) => c.verdict === f.verdict) ?? last;
   if (f.verdict === "silent") {
+    const by = f.changes.filter((c) => c.verdict === "silent").every((c) => c.explanations?.length)
+      ? explainedBy(worst) : [];
+    if (by.length) { // still silent: an explanation adds words, never a verdict
+      return { tone: "warn", text: `⚠ silent change ${ago(worst.at, now)} · explained by ${by.join(", ")}`,
+        title: `Changed with no webhook or audit log entry: ${worst.line} (entry #${worst.seq}). `
+          + `Explained afterwards: ${worst.explanations.map((x) => x.text).join(" / ")}` };
+    }
     return { tone: "bad", text: `🚨 silent change ${ago(worst.at, now)}`,
       title: `Changed with no webhook or audit log entry: ${worst.line} (entry #${worst.seq})` };
   }
@@ -94,7 +106,9 @@ export function banner(result, witness, now = Date.now()) {
       lines: [witness.message, "Someone rewrote or rolled back the history this browser saw before."] };
   }
   for (const c of result.changes.filter((x) => x.verdict === "silent" || x.verdict === "uncorroborated").slice(-3)) {
-    lines.push(`${c.verdict === "silent" ? "Silent" : "Unconfirmed"} change ${ago(c.at, now)}: ${changeLine(c)} (entry #${c.seq})`);
+    const by = explainedBy(c);
+    lines.push(`${c.verdict === "silent" ? "Silent" : "Unconfirmed"} change ${ago(c.at, now)}: ${changeLine(c)} (entry #${c.seq})`
+      + (by.length ? `, explained afterwards by ${by.join(", ")}` : ""));
   }
   for (const p of result.problems.slice(0, 2)) lines.push(`Incomplete proof: ${p}`);
   const tone = bad || s.critical ? "bad" : result.complete && !s.unexplained ? "ok" : "warn";

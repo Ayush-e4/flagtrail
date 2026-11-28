@@ -22,6 +22,7 @@ from ..ledger import Entry
 from ..ledger.proofs import ProofError
 from ..queries import parse_time, resolve_environment
 from ..runtime import Runtime
+from .api_explain import add_explanation_routes
 
 TEXT = Query(max_length=500)
 MAX_FIRST_SCAN = 100_000
@@ -30,6 +31,8 @@ PEOPLE = Body(..., embed=True, max_length=population.MAX_IDENTITIES)
 
 def add_incident_routes(app: FastAPI, rt: Runtime, guarded: list[Depends],
                         lock: threading.Lock) -> None:
+    add_explanation_routes(app, rt, guarded)
+
     def one_at_a_time() -> None:
         if not lock.acquire(blocking=False):
             raise HTTPException(429, "another attestation is already running; try again shortly")

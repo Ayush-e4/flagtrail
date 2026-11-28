@@ -31,6 +31,21 @@ async function get(cfg, path, { auth = true, json = true } = {}) {
   return json ? res.json() : res.text();
 }
 
+/** Attach a signed explanation to a change nobody reported. The Flagsmith session goes to
+ * flagtrail only, which asks Flagsmith once who it is and never stores it. */
+async function explain(cfg, msg) {
+  const headers = { "Content-Type": "application/json", ...(cfg.token ? { Authorization: `Bearer ${cfg.token}` } : {}) };
+  if (typeof msg.session === "string" && /^[A-Za-z0-9]{20,128}$/.test(msg.session)) headers["X-Flagsmith-Session"] = msg.session;
+  const body = { about: Number(msg.about), text: String(msg.text ?? "").slice(0, 2000),
+    paths: Array.isArray(msg.paths) ? msg.paths.slice(0, 50).map(String) : null };
+  const res = await fetch(new URL("/api/explanations", cfg.flagtrail), { method: "POST", headers,
+    body: JSON.stringify(body), cache: "no-store", credentials: "omit" });
+  const answer = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`flagtrail answered ${res.status}: ${String(answer.detail ?? "").slice(0, 200)}`);
+  cache.clear();
+  return { state: "explained", ...answer };
+}
+
 /** Hold flagtrail to the history this browser already accepted. */
 export async function witness(cfg) {
   const slot = `held:${cfg.origin}`;
@@ -107,6 +122,7 @@ async function handle(msg, sender) {
   if (!trusted(sender, cfg)) return { state: "elsewhere" };
   const key = typeof msg.key === "string" ? msg.key.slice(0, 200) : "";
   if (msg.type === "overview") return overview(cfg, key);
+  if (msg.type === "explain") return explain(cfg, msg);
   if (msg.type === "attest") return { state: "verified", ...(await attestation(cfg, key, String(msg.flag).slice(0, 500))) };
   if (msg.type === "test") {
     const seen = await witness(cfg);

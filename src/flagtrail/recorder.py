@@ -25,6 +25,7 @@ from .flagsmith import snapshot as snap
 from .flagsmith.client import Environment, FlagsmithClient
 from .flagsmith.scope import project_wide, scope
 from .ledger import Entry, Ledger
+from .recorder_late import attribute, remember
 from .recorder_state import BASELINE_EVERY, EnvState
 from .replay import FRESH, UNDATED, ReplayGuard, body_digest, event_time
 from .sanitize import oneline
@@ -127,6 +128,7 @@ class Recorder:
                                                "explained_by": by})
                 self._claim(s.seq, env_id, s.changes, min(r.wall for m in matches for r in m))
                 change_feed(self, env_id, [r for m in matches for r in m], s.changes, s.seq)
+        attribute(self, env_id, left)  # what's left may name who else made a reported change
 
     def _claim(self, seq: int, env_id: int, changes: list[dict[str, Any]], since: float) -> None:
         if self.corroborator is not None and changes:
@@ -187,6 +189,7 @@ class Recorder:
                 self.suspects.append(Suspect(entry.seq, env.id, time.monotonic() + self.grace, silent))
             if last and used:
                 told = [c for c in changes if c not in silent]
+                remember(self, env.id, entry.seq, told)
                 self._claim(entry.seq, env.id, told, min(r.wall for r in used))
                 change_feed(self, env.id, used, told, entry.seq)
             self._late(env.id, [r for r in fresh if r not in used])
