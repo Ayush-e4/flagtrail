@@ -79,7 +79,8 @@ def assess(r: dict[str, Any]) -> dict[str, Any]:
         where = {"seq": c["seq"], "at": c["at"], "flag": c["flag"], "path": c["path"]}
         if c["verdict"] in PROCESS:
             kind, why = PROCESS[c["verdict"]]
-            found.append({"kind": kind, **where, "detail": why})
+            found.append({"kind": kind, **where, "detail": why, "explained_by": [  # words, not a pass
+                {"by": x["by"], "by_verified": x["by_verified"]} for x in c.get("explanations", [])]})
         elif who == "api_key":
             found.append({"kind": "API_KEY", **where, "detail": "made with an API key ("
                           + (", ".join(actors) or "unnamed") + "), not by a named person"})

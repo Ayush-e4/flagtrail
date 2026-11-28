@@ -91,7 +91,9 @@ def test_receipts_say_what_flagsmith_serves(stack: Stack, tmp_path: Any) -> None
         except subprocess.CalledProcessError:
             return None  # the flag isn't in a signed snapshot yet
         last = r["served"][-1]["served"] if r["served"] else None
-        return at if last and last["reason"] == "IDENTITY_OVERRIDE" else None
+        # complete too: a snapshot written just after `at` can show the override
+        # while the snapshot in force at `at` is still the one without the flag
+        return at if r["complete"] and last and last["reason"] == "IDENTITY_OVERRIDE" else None
     at = stack.wait_for("the overrides in a signed snapshot", recorded)
     cli = ROOT / "js/dist/cli.js"
     for who, traits in PEOPLE:

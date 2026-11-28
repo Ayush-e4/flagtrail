@@ -65,11 +65,12 @@ docker compose logs flagtrail-setup     # logins and the API token
 
 Flagsmith runs on <http://localhost:8000> and flagtrail on
 <http://localhost:8080>. Change a flag in the Flagsmith UI and it shows up in
-the trail with no alert. Now be the rogue DBA:
+the trail with no alert. Now, a minute later, be the rogue DBA:
 
 ```sh
 docker compose exec postgres psql -U postgres -d flagsmith \
   -c "UPDATE features_featurestate SET enabled = NOT enabled WHERE id = 1"
+sleep 30   # flagtrail gives a late webhook 20 s to explain the change before it alerts
 docker compose exec flagtrail flagtrail log --kind flagtrail.alert -n 3
 # #14  2026-11-26T08:33:58  ALERT  Silent change in Demo Shop / Development
 # #15  2026-11-26T08:33:58  ALERT  Flagsmith data was written without an audit record
@@ -77,6 +78,12 @@ docker compose exec flagtrail flagtrail attack            # the attack gallery, 
 docker compose exec flagtrail flagtrail attack rewrite
 # ✗ HISTORY_REWRITTEN [entries 6..9]: entries 6..9 no longer match the history signed at size 10
 ```
+
+The second alert comes from strict mode, which the demo turns on. It counts a
+database write as covered when Flagsmith has an audit record for the same
+environment within about 30 seconds, to allow for clock skew. Flip the flag right
+after a real change to that environment (the demo's own setup, or your toggle in
+the UI) and you get only the first alert.
 
 ## How it uses Flagsmith
 
@@ -156,6 +163,54 @@ The demo stack catches its emails in [Mailpit](http://localhost:8025). Export
 `FLAGTRAIL_SLACK_WEBHOOK` or the Telegram settings before `docker compose up` to
 watch the same alerts arrive there.
 
+## See it inside Flagsmith: the browser extension
+
+The [extension](extension/) draws flagtrail into Flagsmith's own dashboard:
+- **a banner** over the features list: green when every change is proven, red
+  when a change nobody reported is on the trail;
+- **a badge** on every flag: `✓ proven · changed 3h ago by alice@shop.com`, or
+  `🚨 silent change 5m ago`;
+- **a proven history** in the flag's edit panel, with one click to verify its full
+  history and download the proof.
+
+![The features page with flagtrail's banner and badges](docs/img/extension-features.png)
+
+The badges are not taken on trust. The extension pins your verifier key and checks
+every proof in the browser with the same verifier as `npx flagtrail-verify`. It is
+also a witness: it remembers the last signed checkpoint it saw, and makes flagtrail
+prove that today's log extends it. A compromised flagtrail server therefore can't
+paint a badge green, and a history rewritten since your last visit turns the banner red.
+
+![A flag's edit panel with its proven history](docs/img/extension-panel.png)
+
+```sh
+cd extension && npm install && npm run build
+```
+
+### Explain a silent change
+
+A silent change is often innocent: someone fixed a flag in the database during
+an outage. Under any change nobody reported, the edit panel has **Explain this
+change**. What you write is signed into the trail as a new entry, with your
+Flagsmith login: flagtrail asks Flagsmith who the dashboard's session belongs
+to, so the name is verified, not typed. The change **stays silent**. Its badge
+turns amber (`⚠ silent change 5m ago · explained by alice@shop.com`), and
+postmortems and compliance reports carry the explanation, proven like
+everything else. From a terminal, the same thing with a stated name:
+
+```sh
+flagtrail explain 41 "Fixed checkout in SQL during the outage, OPS-12" --by alice
+# ✓ #57: alice (stated, not verified) explained the change seen in snapshot #41
+```
+
+Then, in Chrome, open `chrome://extensions`, turn on Developer mode, choose
+**Load unpacked** and pick `extension/`. In its options, enter:
+- your Flagsmith URL and flagtrail URL;
+- an API token;
+- the key and origin you pin everywhere else (`FLAGTRAIL_TRUSTED_KEYS`, `FLAGTRAIL_ORIGIN`).
+
+It works with any self-hosted Flagsmith or app.flagsmith.com.
+
 ## Deploying it for real
 
 [`deploy/sidecar.compose.yaml`](deploy/sidecar.compose.yaml) runs flagtrail
@@ -199,6 +254,7 @@ from a file instead, by adding `_FILE` to its name, for example
 | `flagtrail blast <env> <flag> --last 30m` | Blast radius: how many identities got each outcome of a flag, and for how long, each evaluated from signed snapshots |
 | `flagtrail compliance <env> --from … [--to …]` | Change-management report for SOC 2 / ISO 27001: every change in the period, who made it, every exception, the controls they test; `--csv` for sampling, `-o` the proof for the auditor |
 | `flagtrail replay <env> --at …` | Time machine: serve the environment as it was at a moment on Flagsmith's SDK API (or `-o` a document for offline mode), from a signed snapshot, to reproduce a bug |
+| `flagtrail explain <seq> "what happened" --by NAME` | Attach a signed explanation to a change nobody reported; it stays silent, and gains who explained it and why |
 | `flagtrail postmortem <env> --last 2h` | The incident write-up as Markdown, every line checked against the signed log; `-o` writes the proof for anyone to check |
 | `flagtrail prove <seq> [--reveal PATH]` / `check <file>` | Write / check a proof that one entry is in the signed log, optionally showing only part of it |
 | `flagtrail attest <env> <flag> --from … [--to …]` | Prove one flag's complete served history over a period, revealing nothing else |
@@ -552,6 +608,7 @@ uv sync
 uv run pytest                       # unit and property tests
 uv run ruff check src tests && uv run mypy
 cd js && npm ci && npm test          # TypeScript verifier
+cd extension && npm ci && npm test   # browser extension
 
 docker compose up -d --build --wait  # end to end against a real Flagsmith
 E2E_STACK=1 uv run pytest tests/e2e -v

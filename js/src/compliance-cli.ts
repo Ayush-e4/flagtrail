@@ -30,6 +30,11 @@ const py = (v: JsonValue | undefined): string =>
 const md = (v: JsonValue, limit = 120): string =>
   "`" + oneline(typeof v === "string" ? v : canonicalize(v), limit).replace(/`/g, "'") + "`";
 const when = (at: string | null): string => (at ? `${at.slice(0, 19).replace("T", " ")} UTC` : "now");
+/** "; explained afterwards by alice@shop.com (verified)": the exception stays one. */
+const explained = (x: ComplianceResult["exceptions"][number]): string => {
+  const who = (x.explained_by ?? []).map((e) => md(e.by, 80) + (e.by_verified ? " (verified)" : " (stated)"));
+  return who.length ? `; explained afterwards by ${who.join(", ")}` : "";
+};
 
 /** json.dumps(v, ensure_ascii=False) */
 function dumps(v: JsonValue | undefined): string {
@@ -72,7 +77,7 @@ export function describeCompliance(r: ComplianceResult): string[] {
     `- ${s.exceptions} exception(s); ${s.controls_passed} of ${s.controls_assessed} controls passed`,
     "", "## Exceptions", "",
     ...(r.exceptions.length ? r.exceptions.map((x) => `- ${when(x.at)}` + (x.seq !== null ? `, #${x.seq}` : "")
-      + `: **${x.kind}**` + (x.path?.length ? ` ${md(x.path.join("."), 100)}` : "") + `: ${md(x.detail, 300)}`) : ["- none"]),
+      + `: **${x.kind}**` + (x.path?.length ? ` ${md(x.path.join("."), 100)}` : "") + `: ${md(x.detail, 300)}` + explained(x)) : ["- none"]),
     "", "## Every change", "", "| When (UTC) | Change | Made by | How |", "|---|---|---|---|",
     ...(r.changes.length ? r.changes.map((c) => `| ${when(c.at)} | ${md(what(c), 160)} | `
       + `${c.actors.map((a) => md(a, 60)).join(", ") || "–"}${WHO[c.attribution ?? ""] ?? ""} | ${HOW[c.verdict] as string} |`)

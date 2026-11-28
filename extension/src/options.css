@@ -1,0 +1,15 @@
+:root { --ink: #1a2634; --muted: #656d7b; --line: #e0e3e9; --brand: #6837fc; --bg: #fff; --ok: #12594d; --bad: #8a1820; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e8eaf0; --muted: #a0a7b4; --line: #3a3f4b; --bg: #15161c; --ok: #7fdcc8; --bad: #ff9aa0; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif; }
+main { max-width: 560px; min-width: 360px; margin: 0 auto; padding: 20px 16px; }
+h1 { font-size: 18px; display: flex; gap: 8px; align-items: center; }
+.logo { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #fff; background: var(--brand); padding: 2px 8px; border-radius: 4px; }
+.lead, .hint { color: var(--muted); }
+label { display: block; margin: 12px 0 0; font-weight: 600; }
+input, textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px; font: 13px ui-monospace, monospace; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 6px; }
+button { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font-weight: 600; cursor: pointer; }
+button[type=button] { background: transparent; color: var(--brand); }
+.hint button { padding: 2px 8px; font-size: 12px; }
+.row { display: flex; gap: 8px; margin-top: 16px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+pre.ok { color: var(--ok); } pre.bad { color: var(--bad); }

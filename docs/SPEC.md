@@ -426,6 +426,26 @@ is a snapshot of it, or a report with a scope.
 Verifiers take the question asked (`expect`: environment, from, to) and refuse
 a postmortem about another.
 
+**Explanations.** A `flagtrail.explanation` entry (v2) is a person's account of
+a change nobody reported: `{about, environment_id, environment, project, paths,
+by, by_verified, text}`. `about` is the `seq` of the snapshot that saw the change;
+`paths` (`null`: every change it saw) lists dotted change paths. `by_verified` is
+`true` only when flagtrail asked Flagsmith who owned the session that wrote it
+(`GET /api/v1/auth/users/me/`), and `by` is then that user's email; otherwise
+`by` is a name the caller stated. Inside the run of entries, one about the
+environment is disclosed in full, like a report. One written after the run, about
+a snapshot in it, travels in the bundle's optional `explanations` list (at most
+200): items `{index, entry, disclosures, proof}`, each an inclusion proof against
+the bundle's checkpoint, in strictly increasing `index` after the last entry.
+Verifiers reject an item that isn't a v2 `flagtrail.explanation`, and report as
+a problem one that doesn't disclose `environment_id` or withholds any part of
+itself. Each change gains `explanations`: `{seq, at, by, by_verified, text}` for
+every explanation whose `about` is the change's snapshot and whose `paths` is
+`null` or holds a path equal to, or a prefix of, the change's (or the other way
+round). **An explanation never changes a verdict**: a silent change stays
+`silent`. The summary counts `explained` changes. Leaving one out can only make
+a report look worse, never better.
+
 ### Change-management report: `flagtrail-compliance-v1`
 
 Every change to one environment over an audit period (SOC 2 CC8.1, ISO/IEC
@@ -462,7 +482,9 @@ canonical form of their path.
   person and no `flagsmith.audit` report of it has an unknown actor. Otherwise it is
   `api_key` if any actor is a person or a key, and `unknown` if not.
 - **Exceptions.** In time order:
-  - `SILENT`, `UNCORROBORATED`, `UNEXPLAINED` by change verdict;
+  - `SILENT`, `UNCORROBORATED`, `UNEXPLAINED` by change verdict, each with
+    `explained_by`: `[{by, by_verified}]` from the change's explanations (an
+    explained change is still an exception);
   - `API_KEY`, `UNATTRIBUTED` by attribution;
   - from alerts: `HIDDEN_WRITE`, `AUDIT_LOG_ALTERED` (`FLAGSMITH_AUDIT_HISTORY_CHANGED`,
     `FLAGSMITH_AUDIT_MISSED`), `LOG_INTEGRITY` (`TRAIL_TAMPERED`, `AUDIT_FAILED`,

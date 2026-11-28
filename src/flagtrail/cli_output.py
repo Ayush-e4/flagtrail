@@ -55,8 +55,8 @@ def _headline(e: dict[str, Any]) -> str:
         lines = ", ".join(describe(c) for c in changes[:3]) or "unchanged (re-recorded)"
         more = f" (+{len(changes) - 3} more)" if len(changes) > 3 else ""
         return f"{d.get('environment')} snapshot: {lines}{more}"
-    if kind == "flagtrail.alert":
-        return f"ALERT {d.get('title')}"
+    if kind == "flagtrail.alert":  # print_entry already labels the line ALERT
+        return f"{d.get('title')}"
     return json.dumps(d, ensure_ascii=False)[:100]
 
 

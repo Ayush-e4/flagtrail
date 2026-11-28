@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import explain_proof
 from .attest_verify import SNAPSHOT, TIME, _q, _same, _window
 from .ledger import ProofError, verify_inclusion_bundle
 from .ledger.canonical import MAX_SAFE_INT
@@ -136,6 +137,7 @@ def _verify(b: Any, verifiers: tuple[Any, ...],
                         "(alerts about the window arrive in that time)")
     out = build(entries, env_id, project, window, need, mine,
                 lambda d: alert_concerns(d, env_id, mine, first, last), problems)
+    explain_proof.apply(b, verifiers, entries, out, env_id, problems)  # said after the fact
     return {"format": FORMAT, "origin": b["origin"], "signed_size": b["tree_size"],
             "environment": {"id": env_id, "name": d0["environment"], "project": project},
             "window": window, "covers": {"from": head["at"], "to": entries[-1]["at"],

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import explain_proof as ex
 from .attest_verify import SNAPSHOT
 from .ledger import Entry, Ledger, ProofError, disclose
 from .ledger.disclose import ANY, NOTHING, Path
@@ -115,7 +116,7 @@ def postmortem(ledger: Ledger, environment: str, start: str,
         if stop is not None and e.at > stop:
             break
     eid, project = first.data["environment_id"], first.data["project"]
-    mine = {e.seq for e in entries if (e.kind in (SNAPSHOT, EXPLAINED)
+    mine = {e.seq for e in entries if (e.kind in (SNAPSHOT, EXPLAINED, ex.KIND)
                                        and e.data.get("environment_id") == eid)
             or (e.kind in REPORTS and report_scope(e.data, eid, project) is not None)}
     lo, hi = entries[0].seq, entries[-1].seq
@@ -126,7 +127,7 @@ def postmortem(ledger: Ledger, environment: str, start: str,
             reveal = _snapshot(e) if e.seq in mine else [("environment_id",)]
         elif e.kind in REPORTS:
             reveal = _report(e.data) if e.seq in mine else SCOPE
-        elif e.kind == EXPLAINED:
+        elif e.kind in (EXPLAINED, ex.KIND):
             reveal = None if e.seq in mine else [("environment_id",)]  # None: all of it
         elif e.kind == ALERT:
             reveal = _alert(e.data) if alert_concerns(e.data, eid, mine, lo, hi) else [
@@ -138,7 +139,8 @@ def postmortem(ledger: Ledger, environment: str, start: str,
         items.append({"index": e.seq, "entry": e.body.decode(), "disclosures": shown,
                       "proof": _b64(ledger.tree.inclusion_proof(e.seq, cp.size))})
     return {"format": FORMAT, "origin": cp.origin, "tree_size": cp.size, "checkpoint": note,
-            "environment_id": eid, "window": {"from": start, "to": end}, "entries": items}
+            "environment_id": eid, "window": {"from": start, "to": end}, "entries": items,
+            "explanations": ex.later(ledger, cp.size, eid, lo, hi)}
 
 
 __all__ = ["FORMAT", "earliest", "postmortem", "verify_postmortem"]

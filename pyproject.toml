@@ -41,6 +41,7 @@ dev = [
     "mypy>=1.10",
     "flagtrail[all]",
     "flagsmith>=6.7.0",
+    "playwright>=1.55",
 ]
 
 [tool.hatch.build.targets.wheel]

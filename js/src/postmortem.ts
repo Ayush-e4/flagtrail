@@ -16,6 +16,7 @@ import type { JsonValue } from "./canonical.js";
 import { FlagtrailError, ProofError } from "./errors.js";
 import { asObject, fail } from "./fields.js";
 import type { VerifierInput } from "./note.js";
+import { type ExplainedChange, explain } from "./postmortem-explain.js";
 import { build, type Built, EXPLAINED, get, isObj, type Json, type Opened, own, REPORTS, SNAPSHOT } from "./postmortem-report.js";
 import { alertConcerns, check, reportScope, same, settle, SETTLE_SECONDS, TIME } from "./postmortem-rules.js";
 
@@ -35,7 +36,10 @@ export interface PostmortemExpectation {
   readonly to?: string | null;
 }
 
-export interface PostmortemResult extends Built {
+export interface PostmortemResult extends Omit<Built, "changes" | "summary"> {
+  readonly changes: readonly ExplainedChange[];
+  /** `explained`: how many changes someone explained afterwards. */
+  readonly summary: Built["summary"] & { readonly explained: number };
   readonly origin: string;
   readonly signedSize: number;
   readonly environment: { readonly id: JsonValue; readonly name: JsonValue; readonly project: JsonValue };
@@ -166,7 +170,8 @@ function verify(b: Json, keys: VerifierInput | readonly VerifierInput[],
     problems.push(`the proof stops before the window ends and ${SETTLE_SECONDS} seconds pass `
       + "(alerts about the window arrive in that time)");
   }
-  const out = build(entries, (d) => reportScope(d, envId as JsonValue, project), window, need, mine, concerns, problems);
+  const built = build(entries, (d) => reportScope(d, envId as JsonValue, project), window, need, mine, concerns, problems);
+  const out = explain(b, keys, options, entries, built, envId as JsonValue, problems); // said after the fact
   return Object.freeze({
     origin: b["origin"] as string, signedSize: b["tree_size"] as number,
     environment: { id: envId as JsonValue, name: (d0 as Json)["environment"] as JsonValue, project },

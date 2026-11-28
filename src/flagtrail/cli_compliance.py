@@ -84,7 +84,7 @@ def lines(r: dict[str, Any], proof: str | None = None) -> list[str]:
             f"{s['controls_assessed']} controls passed", "", "## Exceptions", ""]
     out += [f"- {_when(x['at'])}" + (f", #{x['seq']}" if x["seq"] is not None else "")
             + f": **{x['kind']}**" + (f" {_md('.'.join(x['path']), 100)}" if x["path"] else "")
-            + f": {_md(x['detail'], 300)}" for x in r["exceptions"]] or ["- none"]
+            + f": {_md(x['detail'], 300)}" + _explained(x) for x in r["exceptions"]] or ["- none"]
     out += ["", "## Every change", "", "| When (UTC) | Change | Made by | How |", "|---|---|---|---|"]
     out += [f"| {_when(c['at'])} | {_md(_what(c), 160)} | "
             f"{', '.join(_md(a, 60) for a in c['actors']) or '–'}{WHO.get(c['attribution'] or '', '')} "
@@ -103,3 +103,10 @@ def print_compliance(r: dict[str, Any], proof: str | None = None) -> int:
     for line in lines(r, proof):
         print(line)
     return 0 if r["complete"] else 1
+
+
+def _explained(x: dict[str, Any]) -> str:
+    """"; explained afterwards by alice@shop.com (verified)": the exception stays one."""
+    who = [_md(e["by"], 80) + (" (verified)" if e["by_verified"] else " (stated)")
+           for e in x.get("explained_by", [])]
+    return f"; explained afterwards by {', '.join(who)}" if who else ""

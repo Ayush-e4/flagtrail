@@ -146,3 +146,40 @@ def test_segment_event_explains_only_segment_changes(runtime):
     flag = [{"path": "flags.checkout_v2.enabled"}]
     assert _covered(seg, {"@segments"}) and not _covered(flag, {"@segments"})
     assert _covered([{"path": "flags.x.segment_overrides.beta_users.enabled"}], {"@segments"})
+
+
+def _hook(env_id, env, flag, on, who):
+    body = flag_webhook(env_id, env, flag, on)
+    body["data"]["changed_by"] = who
+    return signed(body)
+
+
+def test_a_second_late_report_still_names_who(runtime):
+    """Flagsmith reports an API key's change twice: an audit record naming nobody, then
+    a webhook naming the key. If the snapshot falls between them, the second is still
+    linked to the change, so attribution names the key."""
+    rec, fake = runtime.recorder, runtime.fake
+    rec.snapshot_all()
+    on = fake.toggle("prod-key", "checkout_v2")
+    rec.ingest_webhook(*_hook(2, "Production", "checkout_v2", on, "unknown"))
+    [snapshot] = rec.snapshot_all()  # the poll falls between the two reports
+    second = rec.ingest_webhook(*_hook(2, "Production", "checkout_v2", on, "ci-bot"))
+    assert rec.snapshot_all() == []
+    [linked] = [e.data for e in rec.ledger.entries(kind="flagtrail.explained")]
+    assert linked == {"environment_id": 2, "snapshot": snapshot.seq, "explained_by": [second.seq]}
+    assert rec.flush_suspects(time.monotonic() + 60) == []
+
+
+def test_a_late_report_never_vouches_for_a_silent_change(runtime):
+    """A leftover report links only to changes it explains, never to a silent one."""
+    rec, fake = runtime.recorder, runtime.fake
+    rec.snapshot_all()
+    on = fake.toggle("prod-key", "checkout_v2")
+    rec.ingest_webhook(*_hook(2, "Production", "checkout_v2", on, "alice@example.com"))
+    rec.snapshot_all()
+    fake.toggle("prod-key", "new_search")  # silent, in the database
+    rec.snapshot_all()
+    rec.ingest_webhook(*_hook(2, "Production", "checkout_v2", not on, "mallory@example.com"))
+    rec.snapshot_all()  # claims checkout_v2 went back: nothing it explains was observed
+    assert [e.data for e in rec.ledger.entries(kind="flagtrail.explained")] == []
+    assert [a.data["code"] for a in rec.flush_suspects(time.monotonic() + 60)] == ["SILENT_CHANGE"]

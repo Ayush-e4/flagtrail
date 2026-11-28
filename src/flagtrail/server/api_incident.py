@@ -1,5 +1,6 @@
-"""Incident routes: the postmortem of a window, the blast radius of a flag, and the
-environment as it was at a moment (the time machine)."""
+"""Incident routes: the postmortem of a window, the blast radius of a flag, the
+environment as it was at a moment (the time machine), and the environments
+themselves (how the browser extension finds the one a Flagsmith page shows)."""
 
 from __future__ import annotations
 
@@ -14,18 +15,24 @@ from .. import blast as bl
 from .. import compliance as co
 from .. import postmortem as pm
 from .. import timemachine as tm
+from ..attest_verify import SNAPSHOT
 from ..flagsmith import population
 from ..flagsmith.client import FlagsmithError
+from ..ledger import Entry
 from ..ledger.proofs import ProofError
 from ..queries import parse_time, resolve_environment
 from ..runtime import Runtime
+from .api_explain import add_explanation_routes
 
 TEXT = Query(max_length=500)
+MAX_FIRST_SCAN = 100_000
 PEOPLE = Body(..., embed=True, max_length=population.MAX_IDENTITIES)
 
 
 def add_incident_routes(app: FastAPI, rt: Runtime, guarded: list[Depends],
                         lock: threading.Lock) -> None:
+    add_explanation_routes(app, rt, guarded)
+
     def one_at_a_time() -> None:
         if not lock.acquire(blocking=False):
             raise HTTPException(429, "another attestation is already running; try again shortly")
@@ -94,3 +101,26 @@ def add_incident_routes(app: FastAPI, rt: Runtime, guarded: list[Depends],
             raise HTTPException(409, str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    first: dict[int, str] = {}  # environment id -> its first snapshot's time (never changes)
+
+    def first_snapshot(env_id: int) -> str | None:
+        if env_id not in first:
+            for row in rt.ledger.store.rows(kind=SNAPSHOT, limit=MAX_FIRST_SCAN):
+                try:
+                    data = Entry.from_row(row).data
+                except (ValueError, KeyError, TypeError, RecursionError):
+                    continue
+                if isinstance(data, dict) and data.get("environment_id") == env_id:
+                    first[env_id] = row.at
+                    break
+        return first.get(env_id)
+
+    @app.get("/api/environments", dependencies=guarded)
+    def environments() -> dict[str, Any]:
+        """The environments flagtrail records, with each one's client-side key (what a
+        Flagsmith dashboard URL names) and when its signed history begins."""
+        return {"environments": [
+            {"id": e.id, "name": e.name, "project": e.project_name, "project_id": e.project_id,
+             "client_key": e.api_key, "since": first_snapshot(e.id)}
+            for e in rt.recorder.environments.values()]}

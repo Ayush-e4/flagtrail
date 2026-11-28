@@ -174,3 +174,22 @@ def test_api_and_mcp(runtime, quarter):
 def test_attribution(said, want):
     from flagtrail.compliance_controls import attribution
     assert attribution(said) == want
+
+
+def test_an_explanation_names_who_but_the_exception_stays(runtime, quarter):
+    """An explained silent change is still an exception: the auditor sees who explained it."""
+    from flagtrail import explanations as ex
+    from flagtrail.cli_compliance import _explained
+    silent = next(c for c in _check(runtime, compliance(runtime.ledger, "Production", quarter))
+                  ["changes"] if c["verdict"] == "silent")
+    ex.record(runtime.recorder, silent["seq"], "Search fix during the outage, OPS-12",
+              "ops@example.com", True)
+    runtime.watcher.heartbeat()
+    runtime.watcher.seal()
+    r = _check(runtime, compliance(runtime.ledger, "Production", quarter))
+    assert r["complete"], r["problems"]
+    found = {x["kind"]: x for x in r["exceptions"]}
+    assert set(found) == {"API_KEY", "SILENT"}  # explaining never clears the exception
+    assert found["SILENT"]["explained_by"] == [{"by": "ops@example.com", "by_verified": True}]
+    assert _explained(found["SILENT"]) == "; explained afterwards by `ops@example.com` (verified)"
+    assert "explained_by" not in found["API_KEY"]

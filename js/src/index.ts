@@ -92,6 +92,7 @@ export {
   type ExperimentResult,
   type Served,
 } from "./experiment.js";
+export { EXPLANATION, type ExplainedChange, type Explanation } from "./postmortem-explain.js";
 export {
   POSTMORTEM_FORMAT,
   SETTLE_SECONDS,

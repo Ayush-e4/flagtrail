@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flagtrail for Flagsmith</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <h1><span class="logo">flagtrail</span> for Flagsmith</h1>
+  <p class="lead">Shows inside your Flagsmith dashboard which flag changes flagtrail can prove, and the ones nobody reported. Every proof is verified in this browser with the key you pin below.</p>
+  <form id="form">
+    <label>Flagsmith dashboard URL <input id="flagsmith" type="url" placeholder="http://localhost:8000" required></label>
+    <label>flagtrail URL <input id="flagtrail" type="url" placeholder="http://localhost:8080" required></label>
+    <label>flagtrail API token <input id="token" type="password" autocomplete="off" placeholder="FLAGTRAIL_API_TOKEN"></label>
+    <label>Log origin <input id="origin" placeholder="flagtrail.example/flagsmith" required></label>
+    <label>Verifier key(s), one per line <textarea id="keys" rows="2" placeholder="flagtrail+1a2b3c4d+…" required></textarea></label>
+    <p class="hint">Pin the key from <code>flagtrail keys</code> (or your deployment notes), not from the server you are checking. <button type="button" id="tofu">Fetch from flagtrail instead</button></p>
+    <div class="row"><button type="submit" id="save">Save</button><button type="button" id="test">Test connection</button></div>
+  </form>
+  <pre id="out" aria-live="polite"></pre>
+</main>
+<script type="module" src="options.js"></script>
+</body>
+</html>

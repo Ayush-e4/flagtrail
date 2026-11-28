@@ -71,6 +71,10 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         pm = postmortem_vectors(signer, Path(tmp))
     _save("postmortem", pm)
+    from gen_vectors_explain import explanation_vectors
+    with tempfile.TemporaryDirectory() as tmp:
+        ex = explanation_vectors(signer, Path(tmp))
+    _save("explanation", ex)
     from gen_vectors_blast import blast_vectors
     with tempfile.TemporaryDirectory() as tmp:
         br = blast_vectors(signer, Path(tmp))
