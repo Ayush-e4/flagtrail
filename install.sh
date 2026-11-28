@@ -1,0 +1,146 @@
+#!/bin/sh
+# flagtrail installer. Read it before you run it:
+#   curl -fsSL https://raw.githubusercontent.com/Ayush-e4/flagtrail/main/install.sh | less
+#
+# Try the demo (Flagsmith, flagtrail, and two fictional apps that use them):
+#   curl -fsSL https://raw.githubusercontent.com/Ayush-e4/flagtrail/main/install.sh | sh
+#
+# Watch your own self-hosted Flagsmith:
+#   curl -fsSL https://raw.githubusercontent.com/Ayush-e4/flagtrail/main/install.sh | sh -s -- attach
+#
+# It needs git and Docker with Compose v2, clones flagtrail into ./flagtrail (or
+# $FLAGTRAIL_DIR), and builds the image locally. It never uses sudo without saying so,
+# and it never sends anything anywhere except to the Flagsmith you name.
+set -eu
+
+REPO=${FLAGTRAIL_REPO:-https://github.com/Ayush-e4/flagtrail}
+REF=${FLAGTRAIL_REF:-main}
+DIR=${FLAGTRAIL_DIR:-flagtrail}
+MODE=${1:-demo}
+
+bold() { printf '\033[1m%s\033[0m\n' "$*"; }
+info() { printf '  %s\n' "$*"; }
+fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is required: $2"; }
+random() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+
+ask() {  # ask VAR "question" [default]: from the environment, else the terminal
+  eval "current=\${$1:-}"
+  if [ -n "$current" ]; then return; fi
+  [ -r /dev/tty ] || fail "set $1 (no terminal to ask on)"
+  printf '%s%s: ' "$2" "${3:+ [$3]}" > /dev/tty
+  read -r answer < /dev/tty || answer=""
+  [ -n "$answer" ] || answer=${3:-}
+  [ -n "$answer" ] || fail "$2 is required"
+  eval "$1=\$answer"
+}
+
+usage() {
+  sed -n '2,13p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//' || true
+  echo "Modes: demo (default), attach. Settings: FLAGTRAIL_DIR, FLAGTRAIL_REF."
+}
+
+fetch() {
+  need git "https://git-scm.com/downloads"
+  need docker "https://docs.docker.com/get-docker/"
+  docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required (docker compose ...)"
+  docker info >/dev/null 2>&1 || fail "Docker is installed but not running: start it and try again"
+  if [ -d "$DIR/.git" ]; then
+    bold "Updating flagtrail in $DIR"
+    git -C "$DIR" fetch --depth 1 origin "$REF" && git -C "$DIR" checkout -q FETCH_HEAD
+  else
+    bold "Fetching flagtrail into $DIR"
+    git clone -q --depth 1 --branch "$REF" "$REPO" "$DIR"
+  fi
+}
+
+demo() {
+  fetch
+  cd "$DIR"
+  bold "Starting the demo (the first build takes a few minutes)"
+  docker compose -f compose.yaml -f compose.showcase.yaml up -d --build --wait
+  token=$(docker compose -f compose.yaml -f compose.showcase.yaml exec -T flagtrail cat /secrets/api-token)
+  bold "flagtrail is watching a demo Flagsmith"
+  info "Start here        http://localhost:8090   (two fictional apps, and what to try)"
+  info "Flagsmith         http://localhost:8000   emily@coppervale.demo / flagtrail-demo-password"
+  info "flagtrail API     http://localhost:8080   token: $token"
+  info "Alert inbox       http://localhost:8025"
+  info "Every scene       $DIR/docs/showcase.md, or: $DIR/deploy/demo/scenes.sh help"
+  info "Stop it           cd $DIR && docker compose -f compose.yaml -f compose.showcase.yaml down -v"
+}
+
+attach() {
+  bold "flagtrail for your self-hosted Flagsmith"
+  info "You need: Flagsmith's URL, an organisation admin API token (Flagsmith > Organisation"
+  info "settings > API keys), and an address where Flagsmith can reach flagtrail's webhook."
+  ask FLAGTRAIL_FLAGSMITH_URL "Flagsmith API URL, as flagtrail's container reaches it" "http://host.docker.internal:8000"
+  ask FLAGSMITH_TOKEN "Flagsmith admin API token"
+  ask FLAGTRAIL_PUBLIC_URL "flagtrail's URL, as Flagsmith reaches it (a dotted hostname)"
+  ask FLAGTRAIL_ORIGIN "A name for this trail" "$(hostname 2>/dev/null || echo flagtrail.local)/flagsmith"
+  FLAGTRAIL_DATABASE_URL=${FLAGTRAIL_DATABASE_URL:-}
+  if [ -z "$FLAGTRAIL_DATABASE_URL" ] && [ -r /dev/tty ]; then
+    printf 'Read-only Postgres URL for Flagsmith'"'"'s database (optional, recommended; Enter to skip): ' > /dev/tty
+    read -r FLAGTRAIL_DATABASE_URL < /dev/tty || FLAGTRAIL_DATABASE_URL=""
+  fi
+  fetch
+  cd "$DIR/deploy"
+  umask 077
+  mkdir -p secrets keys anchor
+  printf '%s\n' "$FLAGSMITH_TOKEN" > secrets/flagsmith-token
+  [ -s secrets/webhook-secret ] || random > secrets/webhook-secret
+  [ -s secrets/api-token ] || random > secrets/api-token
+  if [ -n "$FLAGTRAIL_DATABASE_URL" ]; then
+    printf '%s\n' "$FLAGTRAIL_DATABASE_URL" > secrets/database-url
+    rowwatch=1
+  else
+    echo unused > secrets/database-url  # compose needs the file; flagtrail is told not to read it
+    rowwatch=0
+    info "No database URL: flagtrail trusts webhooks on their signature alone (see SECURITY.md)."
+  fi
+  cat > attach.env <<EOF
+FLAGTRAIL_ORIGIN=$FLAGTRAIL_ORIGIN
+FLAGTRAIL_FLAGSMITH_URL=$FLAGTRAIL_FLAGSMITH_URL
+FLAGTRAIL_PUBLIC_URL=$FLAGTRAIL_PUBLIC_URL
+FLAGTRAIL_ROW_WATCH=$rowwatch
+EOF
+  if [ "$rowwatch" = 0 ]; then
+    cat > attach.override.yaml <<'EOF'
+services:
+  flagtrail:
+    environment:
+      FLAGTRAIL_FLAGSMITH_DATABASE_URL_FILE: ""
+EOF
+  else
+    printf 'services: {}\n' > attach.override.yaml
+  fi
+  if [ "$(uname -s)" = Linux ]; then
+    info "Linux: the container runs as uid/gid 10001 and reads these files through its group."
+    info "Running: sudo chgrp -R 10001 secrets keys anchor"
+    sudo chgrp -R 10001 secrets keys anchor
+    chmod 750 secrets && chmod 640 secrets/* && chmod 770 keys anchor
+  fi
+  dc() { docker compose --env-file attach.env -f sidecar.compose.yaml -f attach.override.yaml "$@"; }
+  bold "Building flagtrail"
+  dc build -q
+  if [ ! -s keys/signing.key ]; then
+    bold "Creating the trail and its signing key"
+    out=$(KEYS_MODE=rw dc run --rm -e FLAGTRAIL_TRUSTED_KEYS_FILE= flagtrail init --origin "$FLAGTRAIL_ORIGIN")
+    printf '%s\n' "$out" | sed -n 's/.*FLAGTRAIL_TRUSTED_KEYS=//p' | head -1 > secrets/trusted-keys
+    [ -s secrets/trusted-keys ] || fail "flagtrail init printed no verifier key. Its output: $out"
+  fi
+  bold "Registering webhooks in Flagsmith"
+  dc run --rm flagtrail connect
+  dc up -d --wait
+  bold "flagtrail is watching $FLAGTRAIL_FLAGSMITH_URL"
+  info "Verifier key  $(cat secrets/trusted-keys)   (pin it; give it to your auditors)"
+  info "API token     in $DIR/deploy/secrets/api-token"
+  info "Check it      cd $DIR/deploy && docker compose --env-file attach.env -f sidecar.compose.yaml -f attach.override.yaml exec flagtrail flagtrail verify"
+  info "Next          add an anchor the host owner can't rewrite, and read SECURITY.md's checklist."
+}
+
+case "$MODE" in
+  demo) demo ;;
+  attach) attach ;;
+  -h|--help|help) usage ;;
+  *) usage; exit 2 ;;
+esac
