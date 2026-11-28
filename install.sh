@@ -45,6 +45,10 @@ fetch() {
   need docker "https://docs.docker.com/get-docker/"
   docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required (docker compose ...)"
   docker info >/dev/null 2>&1 || fail "Docker is installed but not running: start it and try again"
+  case "$(docker info --format '{{.Name}}' 2>/dev/null)/$(cd "$(dirname "$DIR")" && pwd)" in
+    colima*/"$HOME"/*|colima*/"$HOME") ;;
+    colima*) fail "Colima shares only your home folder with Docker: run this inside $HOME" ;;
+  esac
   if [ -d "$DIR/.git" ]; then
     bold "Updating flagtrail in $DIR"
     git -C "$DIR" fetch --depth 1 origin "$REF" && git -C "$DIR" checkout -q FETCH_HEAD
@@ -71,10 +75,15 @@ demo() {
 
 attach() {
   bold "flagtrail for your self-hosted Flagsmith"
-  info "You need: Flagsmith's URL, an organisation admin API token (Flagsmith > Organisation"
-  info "settings > API keys), and an address where Flagsmith can reach flagtrail's webhook."
+  info "You need: Flagsmith's URL; an organisation API key with admin rights (Flagsmith >"
+  info "Organisation settings > API keys), or an admin user's token; and an address where"
+  info "Flagsmith can reach flagtrail's webhook."
   ask FLAGTRAIL_FLAGSMITH_URL "Flagsmith API URL, as flagtrail's container reaches it" "http://host.docker.internal:8000"
-  ask FLAGSMITH_TOKEN "Flagsmith admin API token"
+  ask FLAGSMITH_TOKEN "Flagsmith organisation API key (or admin user token)"
+  case "$FLAGSMITH_TOKEN" in  # organisation keys look like abc123.xyz; flagtrail sends them as Api-Key
+    "Api-Key "*) ;;
+    *.*) FLAGSMITH_TOKEN="Api-Key $FLAGSMITH_TOKEN" ;;
+  esac
   ask FLAGTRAIL_PUBLIC_URL "flagtrail's URL, as Flagsmith reaches it (a dotted hostname)"
   ask FLAGTRAIL_ORIGIN "A name for this trail" "$(hostname 2>/dev/null || echo flagtrail.local)/flagsmith"
   FLAGTRAIL_DATABASE_URL=${FLAGTRAIL_DATABASE_URL:-}
