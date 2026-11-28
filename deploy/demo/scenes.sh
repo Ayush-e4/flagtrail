@@ -73,8 +73,11 @@ case "${1:-help}" in
   blast) ft blast "Coppervale/Production" daily_transfer_limit --last "${2:-30m}" ;;
   postmortem) ft postmortem "Coppervale/Production" --last "${2:-30m}" ;;
   compliance)
-    start=$(cat .showcase-start 2>/dev/null || python3 -c 'import datetime as d
-print((d.datetime.now(d.timezone.utc) - d.timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+    # The period starts when `fresh` ran, else a minute after flagtrail's first snapshot.
+    first=$(ft log --kind flagsmith.snapshot -n 100000 | head -1 | awk '{print $2}')
+    start=$(cat .showcase-start 2>/dev/null || python3 -c 'import datetime as d, sys
+t = d.datetime.strptime(sys.argv[1], "%Y-%m-%dT%H:%M:%S") + d.timedelta(minutes=1)
+print(t.strftime("%Y-%m-%dT%H:%M:%SZ"))' "$first")
     ft compliance "Coppervale/Production" --from "$start" ;;
   experiment)
     ft experiment "Pinewick/Production" "Arlo lounge chair price" -o /tmp/x.json >/dev/null
