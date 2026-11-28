@@ -99,6 +99,7 @@ attach() {
   printf '%s\n' "$FLAGSMITH_TOKEN" > secrets/flagsmith-token
   [ -s secrets/webhook-secret ] || random > secrets/webhook-secret
   [ -s secrets/api-token ] || random > secrets/api-token
+  [ -e secrets/trusted-keys ] || : > secrets/trusted-keys  # compose needs the file; init fills it
   if [ -n "$FLAGTRAIL_DATABASE_URL" ]; then
     printf '%s\n' "$FLAGTRAIL_DATABASE_URL" > secrets/database-url
     rowwatch=1
