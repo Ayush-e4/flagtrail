@@ -23,11 +23,12 @@ info() { printf '  %s\n' "$*"; }
 fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "$1 is required: $2"; }
 random() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+has_tty() { (: < /dev/tty) 2>/dev/null; }  # a terminal we can really open, not just a device node
 
 ask() {  # ask VAR "question" [default]: from the environment, else the terminal
   eval "current=\${$1:-}"
   if [ -n "$current" ]; then return; fi
-  [ -r /dev/tty ] || fail "set $1 (no terminal to ask on)"
+  has_tty || fail "set $1 (no terminal to ask on)"
   printf '%s%s: ' "$2" "${3:+ [$3]}" > /dev/tty
   read -r answer < /dev/tty || answer=""
   [ -n "$answer" ] || answer=${3:-}
@@ -86,11 +87,11 @@ attach() {
   esac
   ask FLAGTRAIL_PUBLIC_URL "flagtrail's URL, as Flagsmith reaches it (a dotted hostname)"
   ask FLAGTRAIL_ORIGIN "A name for this trail" "$(hostname 2>/dev/null || echo flagtrail.local)/flagsmith"
-  FLAGTRAIL_DATABASE_URL=${FLAGTRAIL_DATABASE_URL:-}
-  if [ -z "$FLAGTRAIL_DATABASE_URL" ] && [ -r /dev/tty ]; then
+  if [ -z "${FLAGTRAIL_DATABASE_URL+set}" ] && has_tty; then  # set, even empty: don't ask
     printf 'Read-only Postgres URL for Flagsmith'"'"'s database (optional, recommended; Enter to skip): ' > /dev/tty
     read -r FLAGTRAIL_DATABASE_URL < /dev/tty || FLAGTRAIL_DATABASE_URL=""
   fi
+  FLAGTRAIL_DATABASE_URL=${FLAGTRAIL_DATABASE_URL:-}
   fetch
   cd "$DIR/deploy"
   umask 077
