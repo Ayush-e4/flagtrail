@@ -1,0 +1,29 @@
+{% extends "pinewick/base.html" %}
+{% block title %}Your orders{% endblock %}
+{% block main %}
+<main class="wrap" style="padding-top: 28px">
+  <div style="display: flex; flex-direction: column; gap: 4px">
+    <h1 class="display" style="margin: 0">Your orders</h1>
+    <p class="muted">Signed in as {{ shopper.name }}, {{ shopper.city }}</p>
+  </div>
+  {% if orders %}
+  <ul class="orderlist">
+    {% for o in orders %}
+    <li>
+      <a href="/pinewick/orders/{{ o.number }}">
+        <span><b>{{ o.number }}</b><span class="muted">{{ o.at|stamp }}</span></span>
+        <span class="muted">{{ o["items"]|map(attribute="name")|join(", ") }}</span>
+        <span class="amt">{{ o.total|usd }}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="box" style="align-items: flex-start">
+    <h2>No orders yet</h2>
+    <p class="muted">When {{ shopper.name.split()[0] }} places an order, it shows up here.</p>
+    <a class="ghost linkbtn" href="/pinewick">Shop the Arlo lounge chair</a>
+  </div>
+  {% endif %}
+</main>
+{% endblock %}

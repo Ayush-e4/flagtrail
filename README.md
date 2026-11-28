@@ -85,6 +85,24 @@ environment within about 30 seconds, to allow for clock skew. Flip the flag righ
 after a real change to that environment (the demo's own setup, or your toggle in
 the UI) and you get only the first alert.
 
+### Two companies on Flagsmith: the showcase
+
+```sh
+docker compose -f compose.yaml -f compose.showcase.yaml up -d --build --wait
+```
+
+This adds two fictional apps at <http://localhost:8090> that read their features
+from the same Flagsmith with its own SDK, and contain no flagtrail code:
+
+- **Coppervale**, a business bank, whose daily transfer limit is a flag. Someone
+  raises it from $50,000 to $500,000 in the database for six minutes. flagtrail
+  shows that 34 of 40 business accounts were served the higher limit, and for how long.
+- **Pinewick**, a furniture store, running a Flagsmith experiment on a chair's
+  price. flagtrail proves the experiment clean, catches someone rigging its split,
+  and gives a disputing customer a receipt for the price they were shown.
+
+Every scene, with its commands: [docs/showcase.md](docs/showcase.md).
+
 ## How it uses Flagsmith
 
 flagtrail runs beside Flagsmith and only ever reads from it:

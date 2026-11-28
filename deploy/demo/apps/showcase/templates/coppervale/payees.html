@@ -1,0 +1,52 @@
+{% extends "coppervale/base.html" %}
+{% import "coppervale/parts.html" as parts %}
+{% block title %}Payees{% endblock %}
+{% block main %}
+<header class="head">
+  <div>
+    <span class="eyebrow">{{ company }}</span>
+    <h1>Payees</h1>
+  </div>
+</header>
+
+{% if added %}
+<div class="callout ok" role="status">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6B4A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+  <div><b>Payee added</b><span>You can pay them now from Send money.</span></div>
+</div>
+{% endif %}
+{% if error %}
+<div class="callout bad" role="alert">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+  <div><b>We couldn't add this payee</b><span>{{ error }}</span></div>
+</div>
+{% endif %}
+
+<div class="row">
+  <section class="card grow3" aria-labelledby="list-h" style="padding-bottom: 12px; gap: 8px">
+    <h2 id="list-h">Saved payees</h2>
+    <ul class="list">
+      {% for p in payees %}
+      <li {% if p.key == added %}class="fresh"{% endif %}>
+        <div class="avatar grey" aria-hidden="true">{{ parts.initials(p.name) }}</div>
+        <div class="what"><b>{{ p.name }}</b><span>{{ p.account }} · added {{ p.added }}</span></div>
+        <a class="btn" href="/coppervale/send?payee={{ p.key }}&amp;amount=&amp;note=" style="height: 36px">Pay</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <form class="card grow2" method="post" action="/coppervale/payees" aria-labelledby="add-h">
+    <h2 id="add-h">Add a payee</h2>
+    <div class="field">
+      <label for="name">Business or person</label>
+      <input id="name" name="name" type="text" maxlength="60" value="{{ form.name }}" placeholder="e.g. Calder Engineering" required>
+    </div>
+    <div class="field">
+      <label for="last4">Account number, last 4 digits</label>
+      <input id="last4" name="last4" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" value="{{ form.last4 }}" required>
+    </div>
+    <button class="btn primary" type="submit">Add payee</button>
+  </form>
+</div>
+{% endblock %}

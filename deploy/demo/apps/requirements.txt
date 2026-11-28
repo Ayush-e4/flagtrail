@@ -1,0 +1,7 @@
+# The showcase apps (Coppervale, Pinewick): a web framework, templates, and
+# Flagsmith's official Python SDK. Nothing of flagtrail's: the apps only use Flagsmith.
+fastapi==0.165.0
+uvicorn==0.54.0
+jinja2==3.1.6
+python-multipart==0.0.34
+flagsmith==6.7.0

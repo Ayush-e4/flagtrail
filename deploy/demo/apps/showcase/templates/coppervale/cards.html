@@ -1,0 +1,49 @@
+{% extends "coppervale/base.html" %}
+{% import "coppervale/parts.html" as parts %}
+{% block title %}Cards{% endblock %}
+{% block main %}
+<header class="head">
+  <div>
+    <span class="eyebrow">{{ company }}</span>
+    <h1>Cards</h1>
+  </div>
+</header>
+
+{% if card_locked %}
+<div class="callout neutral" role="status">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+  <div><b>This card is locked</b><span>New purchases and withdrawals are declined until you unlock it. Recurring payments still go through.</span></div>
+</div>
+{% endif %}
+
+<div class="row">
+  <section class="card grow2" aria-labelledby="card-h">
+    <h2 id="card-h">Business debit ··4821</h2>
+    {{ parts.card(person, locked=card_locked) }}
+    <div class="actions">
+      {{ parts.lock_form(card_locked, "/coppervale/cards" + ("?show=1" if show else "")) }}
+      {% if show %}
+      <a class="btn" href="/coppervale/cards" style="flex: 1 1 120px">Hide details</a>
+      {% else %}
+      <a class="btn" href="/coppervale/cards?show=1" style="flex: 1 1 120px">Card details</a>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card grow3" aria-labelledby="details-h">
+    <h2 id="details-h">{% if show %}Card details{% else %}About this card{% endif %}</h2>
+    <dl class="sum">
+      <div><dt>Name on card</dt><dd>{{ person }}</dd></div>
+      <div><dt>Linked account</dt><dd>Operating ··4821</dd></div>
+      <div><dt>Status</dt><dd>{% if card_locked %}Locked{% else %}Active{% endif %}</dd></div>
+      {% if show %}
+      <div><dt>Expires</dt><dd>09/2029</dd></div>
+      <div><dt>Daily purchase limit</dt><dd>$25,000</dd></div>
+      <div><dt>Daily ATM limit</dt><dd>$2,000</dd></div>
+      <div><dt>Billing address</dt><dd>48 Linden Row, Hudson, NY (fictional)</dd></div>
+      {% endif %}
+    </dl>
+    {% if not show %}<p class="fine">Open Card details to see limits and billing information. The full card number is never shown on screen.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

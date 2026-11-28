@@ -1,0 +1,66 @@
+{% extends "pinewick/base.html" %}
+{% import "pinewick/art.html" as art %}
+{% block title %}Your bag{% endblock %}
+{% block main %}
+<main class="wrap" style="padding-top: 28px">
+  <h1 class="display" style="margin: 0">Your bag</h1>
+
+  {% if added %}
+  <div class="note ok" role="status">Added {{ added.name }} to your bag.</div>
+  {% endif %}
+
+  {% if lines %}
+  <div class="cols">
+    <section class="box main-col" aria-label="Items">
+      <ul class="items">
+        {% for x in lines %}
+        <li>
+          <a class="thumb {{ 'linen' if x.product.tint == 'linen' else '' }}" href="/pinewick/p/{{ x.slug }}" aria-label="{{ x.product.name }}">{{ art.by_name(x.product.art) }}</a>
+          <div class="what">
+            <a href="/pinewick/p/{{ x.slug }}">{{ x.product.name }}</a>
+            <span>{{ x.option }} · {{ x.price|usd }} each</span>
+            <div class="lineqty">
+              {% for step, label in [(x.qty - 1, "Decrease"), (x.qty + 1, "Increase")] %}
+              <form method="post" action="/pinewick/bag/update">
+                <input type="hidden" name="slug" value="{{ x.slug }}">
+                <input type="hidden" name="option" value="{{ x.option }}">
+                <input type="hidden" name="qty" value="{{ step }}">
+                <button type="submit" aria-label="{{ label }} quantity of {{ x.product.name }}" {% if step > 9 %}disabled{% endif %}>{{ "−" if label == "Decrease" else "+" }}</button>
+              </form>
+              {% if loop.first %}<span aria-label="Quantity">{{ x.qty }}</span>{% endif %}
+              {% endfor %}
+              <form method="post" action="/pinewick/bag/update">
+                <input type="hidden" name="slug" value="{{ x.slug }}">
+                <input type="hidden" name="option" value="{{ x.option }}">
+                <input type="hidden" name="qty" value="0">
+                <button type="submit" class="link">Remove</button>
+              </form>
+            </div>
+          </div>
+          <span class="amt">{{ x.line|usd }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <form class="box side-col" method="post" action="/pinewick/checkout" aria-labelledby="sum-h" style="padding: 24px 28px">
+      <h2 id="sum-h">Order summary</h2>
+      <dl class="totals" style="border-top: 0; padding-top: 0">
+        <div><dt>Subtotal</dt><dd>{{ subtotal|usd }}</dd></div>
+        <div><dt>Delivery</dt><dd>{% if subtotal >= 100000 %}Free{% else %}Calculated at delivery{% endif %}</dd></div>
+        <div><dt>Sales tax (8.25%)</dt><dd>{{ tax|usd }}</dd></div>
+        <div class="grand"><dt>Total</dt><dd>{{ total|usd }}</dd></div>
+      </dl>
+      <p class="muted" style="font-size: 14px">Paying with Visa ending in 2204 · delivering to {{ shopper.name }}, {{ shopper.city }}</p>
+      <button class="cta" type="submit">Place order · {{ total|usd }}</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="box" style="align-items: flex-start">
+    <h2>Your bag is empty</h2>
+    <p class="muted">Start with the piece everyone asks about.</p>
+    <a class="ghost linkbtn" href="/pinewick">See the Arlo lounge chair</a>
+  </div>
+  {% endif %}
+</main>
+{% endblock %}
