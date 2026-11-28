@@ -141,7 +141,13 @@ EOF
     [ -s secrets/trusted-keys ] || fail "flagtrail init printed no verifier key. Its output: $out"
   fi
   bold "Registering webhooks in Flagsmith"
-  dc run --rm flagtrail connect
+  if ! dc run --rm flagtrail connect; then
+    host=$(printf '%s' "$FLAGTRAIL_PUBLIC_URL" | sed -E 's#^[a-z]+://([^/:]+).*#\1#')
+    fail "Flagsmith refused flagtrail's webhook address. Flagsmith only sends webhooks to a
+  private address listed in its SSRF_ALLOWED_HOSTS setting: add $host there and restart
+  Flagsmith (or give flagtrail a public https URL). Then run this again: it carries on
+  from here, keeping the trail and key it already made."
+  fi
   dc up -d --wait
   bold "flagtrail is watching $FLAGTRAIL_FLAGSMITH_URL"
   info "flagtrail     http://localhost:${FLAGTRAIL_PORT:-8080}"
