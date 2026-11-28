@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flagtrail transparency log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+:root { --ink: #0E1726; --ink-2: #4A5568; --muted: #5F6B7A; --line: #E3E6EA; --ground: #F6F7F9; --card: #FFFFFF; --ok: #0A5038; --ok-bg: #EEF7F2; --bad: #8A1C1C; --bad-bg: #FDF0F0; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 16px/1.55 Geist, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 880px; margin: 0 auto; padding: 48px clamp(16px, 4vw, 32px) 64px; display: flex; flex-direction: column; gap: 28px; }
+h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); font-weight: 600; letter-spacing: -0.03em; line-height: 1.05; }
+p { margin: 0; color: var(--ink-2); max-width: 64ch; }
+code, .mono { font-family: "Geist Mono", ui-monospace, Menlo, monospace; font-size: 13px; }
+.pinned { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; padding: 18px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.pinned dt { color: var(--muted); font-size: 14px; } .pinned dd { margin: 0; overflow-wrap: anywhere; }
+.verdict { display: flex; gap: 14px; align-items: flex-start; padding: 20px 22px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); }
+.verdict.ok { background: var(--ok-bg); border-color: #C9E5D7; color: var(--ok); }
+.verdict.bad { background: var(--bad-bg); border-color: #F0C7C7; color: var(--bad); }
+.verdict b { display: block; font-size: 18px; font-weight: 600; }
+.verdict span { color: inherit; opacity: .9; }
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 14px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid #EEF0F3; }
+th { color: var(--muted); font-weight: 500; } tr:last-child td { border-bottom: 0; }
+td.ok { color: var(--ok); font-weight: 600; } td.bad { color: var(--bad); font-weight: 600; }
+.box { overflow-x: auto; }
+footer { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <span class="mono" style="color: var(--muted)">flagtrail · transparency log</span>
+    <h1>Has this log only ever grown?</h1>
+    <p>A flagtrail log signs a checkpoint of its whole history every few seconds. This repository publishes those checkpoints, each with the proof that it extends the one before. This page checks every signature and every proof again, here in your browser, with flagtrail's own verifier. Nothing is taken on trust from this page or from the server that made the log.</p>
+  </div>
+
+  <dl class="pinned" id="pinned">
+    <dt>Log</dt><dd class="mono" id="origin">…</dd>
+    <dt>Signing key</dt><dd class="mono" id="key">…</dd>
+  </dl>
+  <p style="font-size: 14px">Pin the key from somewhere other than this page, such as the operator's own published key, and compare it with the one above. A log you check against a key it hands you proves only that it is consistent with itself.</p>
+
+  <div class="verdict" id="verdict" role="status"><div><b>Checking…</b><span>Fetching the published checkpoints.</span></div></div>
+
+  <div class="box">
+    <table>
+      <thead><tr><th scope="col">#</th><th scope="col">Log size</th><th scope="col">Root hash</th><th scope="col">Check</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <footer>Made by <a href="https://github.com/Ayush-e4/flagtrail">flagtrail</a>, a tamper-evident audit trail for self-hosted Flagsmith. This log belongs to flagtrail's demo, whose companies and people are fictional.</footer>
+</main>
+<script type="module">
+import { witnessCheckpoint } from "./flagtrail.js";
+
+const $ = (id) => document.getElementById(id);
+const row = (cells, cls) => {
+  const tr = document.createElement("tr");
+  cells.forEach((text, i) => {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (i === cells.length - 1 && cls) td.className = cls;
+    tr.append(td);
+  });
+  $("rows").append(tr);
+};
+const verdict = (ok, title, detail) => {
+  const v = $("verdict");
+  v.className = `verdict ${ok ? "ok" : "bad"}`;
+  v.replaceChildren();
+  const d = document.createElement("div");
+  const b = document.createElement("b"); b.textContent = title;
+  const s = document.createElement("span"); s.textContent = detail;
+  d.append(b, s); v.append(d);
+};
+
+try {
+  const log = await fetch("./log.json", { cache: "no-store" }).then((r) => r.json());
+  $("origin").textContent = log.origin;
+  $("key").textContent = log.key;
+  let held = null, bad = null;
+  for (const [i, cp] of log.checkpoints.entries()) {
+    const note = await fetch(`./${cp.file}`, { cache: "no-store" }).then((r) => r.text());
+    const r = witnessCheckpoint({ latest: note, held, keys: [log.key], origin: log.origin,
+      ...(cp.proof ? { proof: cp.proof } : {}) });
+    const root = note.split("\n")[2] ?? "";
+    row([String(i + 1), cp.size.toLocaleString("en-US"), root.slice(0, 16) + "…",
+      r.ok ? (held ? "✓ signed, extends the last" : "✓ signed (first seen)") : `✗ ${r.code}`], r.ok ? "ok" : "bad");
+    if (!r.ok) { bad = `${r.code}: ${r.message}`; break; }
+    held = r.accept;
+  }
+  const n = log.checkpoints.length;
+  if (bad) verdict(false, "This log was rewritten or rolled back", bad);
+  else if (!n) verdict(false, "Nothing published yet", "There are no checkpoints to check.");
+  else verdict(true, `Yes: ${n} checkpoint${n === 1 ? "" : "s"}, from ${log.checkpoints[0].size.toLocaleString("en-US")} to ${log.checkpoints[n - 1].size.toLocaleString("en-US")} entries`,
+    "Every checkpoint is validly signed, and every one is proven to extend the one before it. Nothing was rewritten.");
+} catch (err) {
+  verdict(false, "Could not check this log", String(err?.message ?? err));
+}
+</script>
+</body>
+</html>
