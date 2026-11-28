@@ -111,6 +111,7 @@ FLAGTRAIL_ORIGIN=$FLAGTRAIL_ORIGIN
 FLAGTRAIL_FLAGSMITH_URL=$FLAGTRAIL_FLAGSMITH_URL
 FLAGTRAIL_PUBLIC_URL=$FLAGTRAIL_PUBLIC_URL
 FLAGTRAIL_ROW_WATCH=$rowwatch
+FLAGTRAIL_PORT=${FLAGTRAIL_PORT:-8080}
 EOF
   if [ "$rowwatch" = 0 ]; then
     cat > attach.override.yaml <<'EOF'
@@ -141,6 +142,7 @@ EOF
   dc run --rm flagtrail connect
   dc up -d --wait
   bold "flagtrail is watching $FLAGTRAIL_FLAGSMITH_URL"
+  info "flagtrail     http://localhost:${FLAGTRAIL_PORT:-8080}"
   info "Verifier key  $(cat secrets/trusted-keys)   (pin it; give it to your auditors)"
   info "API token     in $DIR/deploy/secrets/api-token"
   info "Check it      cd $DIR/deploy && docker compose --env-file attach.env -f sidecar.compose.yaml -f attach.override.yaml exec flagtrail flagtrail verify"
