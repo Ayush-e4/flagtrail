@@ -1,5 +1,9 @@
 <h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/flagtrail-logo-dark.png"><img src="docs/img/flagtrail-logo.png" alt="flagtrail" width="320"></picture></h1>
 
+[![Watch the 3-minute film: the black box for your feature flags](docs/film/poster.jpg)](https://ayush-e4.github.io/flagtrail/film/)
+
+**[▶ Watch the film (2:59)](https://ayush-e4.github.io/flagtrail/film/)** · [The Console, nothing to install](https://ayush-e4.github.io/flagtrail/console/)
+
 **A tamper-evident audit trail for self-hosted Flagsmith.** flagtrail records
 two things:
 
