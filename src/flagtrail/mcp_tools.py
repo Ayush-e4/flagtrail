@@ -24,6 +24,7 @@ from .ledger import (
     verify_inclusion_bundle,
 )
 from .ledger.proofs import CONSISTENCY_FORMAT
+from .mcp_window import from_first_snapshot
 from .witness import witness
 
 MAX_LIMIT = 200
@@ -141,6 +142,7 @@ class Tools:
         "verified": False, "reason": "no pinned trust: set FLAGTRAIL_ORIGIN and "
         "FLAGTRAIL_TRUSTED_KEYS for the MCP server (the values `flagtrail init` printed)"}
 
+    @from_first_snapshot
     def proven_flag_timeline(self, environment: str, flag: str, start: str,
                              end: str | None = None) -> dict[str, Any]:
         """Fetch an attestation and check it here: the flag's complete served history."""

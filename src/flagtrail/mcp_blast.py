@@ -6,8 +6,10 @@ from typing import Any
 
 from .blast import verify_blast
 from .ledger import ProofError
+from .mcp_window import from_first_snapshot
 
 
+@from_first_snapshot
 def blast_radius(tools: Any, environment: str, flag: str, start: str,
                  end: str | None = None) -> dict[str, Any]:
     if not tools.verifiers or not tools.origin:
