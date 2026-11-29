@@ -12,6 +12,8 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flagtrail_ro') \gexec
 SELECT format('ALTER ROLE flagtrail_ro LOGIN PASSWORD %L', :'ro_password') \gexec
 ALTER ROLE flagtrail_ro SET default_transaction_read_only = on;
 GRANT SELECT ON audit_auditlog TO flagtrail_ro;
+-- Names the API key behind a change: two columns only, never the hashed key.
+GRANT SELECT (id, name) ON api_keys_masterapikey TO flagtrail_ro;
 GRANT SELECT ON features_featurestate, features_featurestatevalue,
     features_featuresegment, multivariate_multivariatefeaturestatevalue,
     environments_environment, features_feature, segments_segment,

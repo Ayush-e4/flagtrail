@@ -174,6 +174,9 @@ def test_api_and_mcp(runtime, quarter):
     ([("flagsmith.audit", "API key ci-bot")], "api_key"),
     # a key named like a person: Flagsmith's audit record says nobody made the change
     ([("flagsmith.flag", "alice@example.com"), ("flagsmith.audit", "unknown")], "api_key"),
+    # ...and the same once flagtrail has named the key from Flagsmith's audit table
+    ([("flagsmith.flag", "alice@example.com"), ("flagsmith.audit", "API key alice@example.com")],
+     "api_key"),
     ([("flagsmith.flag", "unknown")], "unknown"), ([], "unknown"),
 ])
 def test_attribution(said, want):
