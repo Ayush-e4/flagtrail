@@ -215,6 +215,35 @@ The demo stack catches its emails in [Mailpit](http://localhost:8025). Export
 `FLAGTRAIL_SLACK_WEBHOOK` or the Telegram settings before `docker compose up` to
 watch the same alerts arrive there.
 
+## The Console: flagtrail's own web UI
+
+Open <http://localhost:8080> (any flagtrail, not just the demo). Sign in with the
+API token, pin the verifier key once, and the Console shows:
+
+- **the live log**: every entry as it is sealed, tagged by where it came from
+  (Flagsmith's webhook, what the environment actually served, Flagsmith's audit
+  table), with a red banner when a change nobody reported is on the trail;
+- **incidents**: who was served what and for how long (blast radius), and the
+  postmortem, with a form to explain a silent change afterwards;
+- **flags**: each flag's history, the time machine, and a receipt for one customer;
+- **experiments** (CLEAN or NOT CLEAN), **compliance** reports, and **integrity**:
+  the signed checkpoint, who else holds it, and in the demo a lab where you attack
+  a copy of the log and watch it get caught.
+
+It doesn't take the server's word for any of it. Every badge comes from a proof
+checked in your browser, by the same verifier as the extension, against the key
+you pinned, and the browser remembers the largest checkpoint it has seen, so a
+rewritten history turns the page red. The Console is plain files served by
+flagtrail itself: no build step, no web fonts, no other origin, within a strict CSP.
+
+**[Try it without installing anything](https://ayush-e4.github.io/flagtrail/console/)**:
+a read-only replay recorded from the demo, every proof still checked in your
+browser ([how it's made](scripts/record_console_replay.py)).
+
+![The Console's live log: a red banner for two changes Flagsmith never reported, entries tagged Served, Reported, Audit and Alert, and the selected entry proven in the browser](docs/img/console-log.png)
+
+![The Console's incident view: 34 of 40 customers were served a $500,000 limit for 16 seconds, proven by re-evaluating every snapshot in the browser, beside a postmortem timeline where every line is proven](docs/img/console-incident.png)
+
 ## See it inside Flagsmith: the browser extension
 
 The [extension](extension/) draws flagtrail into Flagsmith's own dashboard:
