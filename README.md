@@ -57,6 +57,24 @@ full threat model and the known limits.
 
 ## Try it in two minutes
 
+One line, with git and Docker installed. It clones flagtrail, starts a demo
+Flagsmith with flagtrail watching it and two fictional apps using it, and
+prints where everything is ([read the script first](install.sh)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ayush-e4/flagtrail/main/install.sh | sh
+```
+
+Watching your own self-hosted Flagsmith instead takes the same line with
+`attach`. It asks for Flagsmith's URL and an admin API token, creates the trail
+and its signing key, registers the webhooks and starts flagtrail beside it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Ayush-e4/flagtrail/main/install.sh | sh -s -- attach
+```
+
+Or by hand, for the plain demo below:
+
 ```sh
 git clone https://github.com/Ayush-e4/flagtrail && cd flagtrail
 docker compose up -d --build --wait     # Flagsmith 2.294.0 + flagtrail, fully wired
