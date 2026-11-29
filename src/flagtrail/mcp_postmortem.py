@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import Any
 
 from .ledger import ProofError
+from .mcp_window import from_first_snapshot
 from .postmortem import verify_postmortem
 
 MAX_ITEMS = 200  # per list, so one answer stays readable
 
 
+@from_first_snapshot
 def postmortem(tools: Any, environment: str, start: str, end: str | None = None) -> dict[str, Any]:
     if not tools.verifiers or not tools.origin:
         return dict(tools.NO_TRUST)

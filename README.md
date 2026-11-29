@@ -677,6 +677,30 @@ answers the same question for an agent and checks the receipt locally.
 `verify_entry`, `proven_flag_timeline`, `experiment_integrity`, `served_to`, `postmortem`, `blast_radius` and `compliance_report` check proofs locally against the keys you pin, and against a
 witness if you set `FLAGTRAIL_WITNESS_FILE`. An agent never has to take the
 server's word for anything.
+### Ask Claude Code (or any MCP client)
+
+The installer prints this line with your token and key filled in. Nothing to install
+first: `uvx` runs flagtrail straight from this repository, on your machine, so proofs are
+checked there against the key you pin, not by the server you are asking.
+
+```sh
+claude mcp add flagtrail \
+  -e FLAGTRAIL_URL=http://localhost:8080 -e FLAGTRAIL_API_TOKEN=<token> \
+  -e FLAGTRAIL_TRUSTED_KEYS=<verifier key> -e FLAGTRAIL_ORIGIN=demo.flagtrail.local/flagsmith \
+  -e FLAGTRAIL_WITNESS_FILE=$HOME/.flagtrail-witness.json \
+  -- uvx --from 'flagtrail[mcp] @ git+https://github.com/Ayush-e4/flagtrail' flagtrail mcp
+```
+
+Cursor, Claude Desktop and other clients take the same command and environment in their
+`mcpServers` JSON. Then ask in plain words: *"What happened to daily_transfer_limit in
+Coppervale/Production today, who changed it, and how many customers got the wrong limit?"*
+The agent gets the silent change, the blast radius (34 of 40 customers, 16 seconds) and a
+postmortem, each marked verified. Asked about a time before flagtrail was watching, the tools
+answer from its first snapshot and say so, rather than failing.
+
+`tests/e2e/test_mcp_stack.py` drives it over the real protocol with the official MCP
+client against a live Flagsmith: read-only tools only, proofs checked, witness kept.
+
 [`skills/flagtrail`](skills/flagtrail/SKILL.md) is an Agent Skill that teaches
 an agent to investigate incidents with it. It answers questions like "who
 changed this flag?" and "what was production serving at 02:14?", triages each

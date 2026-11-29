@@ -59,18 +59,28 @@ fetch() {
   fi
 }
 
+# The line that lets Claude Code ask flagtrail questions (read-only; proofs checked on your machine).
+claude_line() {  # url token key origin
+  info "Ask Claude Code   claude mcp add flagtrail -e FLAGTRAIL_URL=$1 -e FLAGTRAIL_API_TOKEN=$2 \\"
+  info "                    -e FLAGTRAIL_TRUSTED_KEYS=$3 -e FLAGTRAIL_ORIGIN=$4 \\"
+  info "                    -e FLAGTRAIL_WITNESS_FILE=\$HOME/.flagtrail-witness.json \\"
+  info "                    -- uvx --from 'flagtrail[mcp] @ git+$REPO' flagtrail mcp"
+}
+
 demo() {
   fetch
   cd "$DIR"
   bold "Starting the demo (the first build takes a few minutes)"
   docker compose -f compose.yaml -f compose.showcase.yaml up -d --build --wait
   token=$(docker compose -f compose.yaml -f compose.showcase.yaml exec -T flagtrail cat /secrets/api-token)
+  key=$(docker compose -f compose.yaml -f compose.showcase.yaml exec -T flagtrail cat /secrets/trusted-keys)
   bold "flagtrail is watching a demo Flagsmith"
   info "Start here        http://localhost:8090   (two fictional apps, and what to try)"
+  info "flagtrail Console http://localhost:8080   sign in with: $token"
   info "Flagsmith         http://localhost:8000   emily@coppervale.demo / flagtrail-demo-password"
-  info "flagtrail API     http://localhost:8080   token: $token"
   info "Alert inbox       http://localhost:8025"
   info "Every scene       $DIR/docs/showcase.md, or: $DIR/deploy/demo/scenes.sh help"
+  claude_line http://localhost:8080 "$token" "$key" demo.flagtrail.local/flagsmith
   info "Stop it           cd $DIR && docker compose -f compose.yaml -f compose.showcase.yaml down -v"
 }
 
@@ -150,10 +160,12 @@ EOF
   fi
   dc up -d --wait
   bold "flagtrail is watching $FLAGTRAIL_FLAGSMITH_URL"
-  info "flagtrail     http://localhost:${FLAGTRAIL_PORT:-8080}"
+  info "Console       http://localhost:${FLAGTRAIL_PORT:-8080}   (sign in with the API token)"
   info "Verifier key  $(cat secrets/trusted-keys)   (pin it; give it to your auditors)"
   info "API token     in $DIR/deploy/secrets/api-token"
   info "Check it      cd $DIR/deploy && docker compose --env-file attach.env -f sidecar.compose.yaml -f attach.override.yaml exec flagtrail flagtrail verify"
+  claude_line "http://localhost:${FLAGTRAIL_PORT:-8080}" "\$(cat $DIR/deploy/secrets/api-token)" \
+    "$(cat secrets/trusted-keys)" "$FLAGTRAIL_ORIGIN"
   info "Next          add an anchor the host owner can't rewrite, and read SECURITY.md's checklist."
 }
 

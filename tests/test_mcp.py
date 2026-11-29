@@ -142,8 +142,10 @@ def test_proven_flag_timeline(runtime, api):
     r = tools_for(runtime, api, tamper=other_question).proven_flag_timeline(
         "Production", "checkout_v2", start)
     assert r["verified"] is False and "this attestation is about" in r["reason"], r
-    early = tools_for(runtime, api).proven_flag_timeline("Production", "x", "2000-01-01T00:00:00Z")
-    assert early["verified"] is False and "no signed snapshot" in early["reason"]
+    # Asked from before flagtrail was watching: it answers from its first snapshot, and says so.
+    early = tools_for(runtime, api).proven_flag_timeline("Production", "checkout_v2", "2000-01-01T00:00:00Z")
+    assert early["verified"] is True and "started watching" in early["note"], early
+    assert early["timeline"][0]["state"]["enabled"] is True
 
 
 def test_history_keeps_the_evidence(runtime, api):

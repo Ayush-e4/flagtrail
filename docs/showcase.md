@@ -32,7 +32,7 @@ About a minute on a laptop. Then:
 |---|---|
 | Coppervale and Pinewick | <http://localhost:8090> |
 | Flagsmith | <http://localhost:8000>, `emily@coppervale.demo` / `flagtrail-demo-password` |
-| flagtrail | <http://localhost:8080>, API token in `docker compose logs flagtrail-setup` |
+| flagtrail Console | <http://localhost:8080>: sign in with the API token from `docker compose logs flagtrail-setup` |
 | Alert emails (Mailpit) | <http://localhost:8025> |
 
 Each company is its own Flagsmith organisation (the open-source plan allows one

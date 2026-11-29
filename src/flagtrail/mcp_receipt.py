@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from .ledger import ProofError
+from .mcp_window import from_first_snapshot
 from .receipt import verify_receipt
 
 
+@from_first_snapshot
 def served_to(tools: Any, environment: str, flag: str, identity: str, start: str,
               end: str | None = None, traits: dict[str, Any] | None = None) -> dict[str, Any]:
     if not tools.verifiers or not tools.origin:
