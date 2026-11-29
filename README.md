@@ -10,6 +10,9 @@ Both go into an append-only Merkle log with signed checkpoints. When the two
 disagree, or when someone edits history, flagtrail raises an alert. Anyone
 holding the public key can verify the record offline.
 
+How it works, what it costs and where it stops: the
+[whitepaper](docs/whitepaper.md) ([PDF](docs/flagtrail-whitepaper.pdf)).
+
 ```
 $ flagtrail verify
 trail   flagtrail.example.com/prod
