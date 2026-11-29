@@ -747,7 +747,17 @@ agent through a whole incident with the **Flagsmith CLI** and flagtrail together
 
 Read-only commands are pre-approved in its frontmatter; the one write goes through the agent's
 own permission prompt as well as the skill's rule. A measured run on the demo reads about
-1,000 bytes of tool output in all ([the run](skills/flag-incident-response/references/demo-run.md)).
+1,000 bytes of tool output in all.
+
+A real Claude Code run took the whole incident in 26 turns: it found the database write, sized
+it (34 of 40 customers), proposed the fix and stopped for a yes, then fixed, confirmed and signed
+it. That came to 6,921 output tokens and 1,271,694 tokens in all, 95% of them cache reads
+([the run](skills/flag-incident-response/references/demo-run.md)).
+
+It also showed a Flagsmith gap worth knowing. **After a direct database write, the fix made
+through Flagsmith writes no audit record and sends no webhook**, by a person or an API key,
+because Flagsmith compares the new value with its own last history entry. flagtrail records the
+fix anyway, from what is served.
 
 ## Development
 
