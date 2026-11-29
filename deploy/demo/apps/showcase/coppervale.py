@@ -160,6 +160,11 @@ def statements(request: Request) -> Response:
                 lines=_statement(ctx["rows"], source))
 
 
+def cell(text: str) -> str:
+    """Text a person typed (a payee, a memo) as a CSV cell a spreadsheet won't run as a formula."""
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 @router.get("/statements.csv")
 def statements_csv(request: Request) -> Response:
     source = request.query_params.get("account", "all")
@@ -168,8 +173,8 @@ def statements_csv(request: Request) -> Response:
     w.writerow(["date", "account", "description", "memo", "method", "status", "amount_usd"])
     for r in _statement(account()["rows"], source if source in (*ACCOUNTS, "all") else "all"):
         signed = -(r["amount_cents"] + r["fee_cents"])
-        w.writerow([r["at"][:10], ACCOUNTS[r["source"]][0], r["recipient"], r["note"], r["method"],
-                    r["status"], f"{signed / 100:.2f}"])
+        w.writerow([r["at"][:10], ACCOUNTS[r["source"]][0], cell(r["recipient"]), cell(r["note"]),
+                    r["method"], r["status"], f"{signed / 100:.2f}"])
     return Response(out.getvalue(), media_type="text/csv", headers={
         "Content-Disposition": 'attachment; filename="coppervale-statement.csv"'})
 
