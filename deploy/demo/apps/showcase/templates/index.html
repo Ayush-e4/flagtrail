@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flagtrail showcase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="/static/showcase.css?v={{ v }}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230E1726'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap bar-in">
+    <a class="mark" href="/">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#0E1726"/><path d="M7 17V7h9M7 12h6" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/></svg>
+      flagtrail <span>showcase</span>
+    </a>
+    <nav aria-label="Demo links">
+      <a href="{{ links.guide }}">Step-by-step guide</a>
+      <a href="{{ links.repo }}">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <p class="disclaimer" role="note">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      Made for illustration. Coppervale and Pinewick are fictional companies: no real money, products or people.
+    </p>
+    <h1>The flight recorder<br>for your feature flags.</h1>
+    <p class="lede">flagtrail runs beside a self-hosted Flagsmith and keeps a signed, tamper-evident record of every flag change, and of what every customer was actually served. When someone changes a flag behind Flagsmith's back, flagtrail notices, and it can prove it.</p>
+  </section>
+
+  <section class="wrap" aria-labelledby="wiring-h">
+    <h2 id="wiring-h" class="eyebrow">How this demo is wired</h2>
+    <ol class="flow">
+      <li>
+        <b>Two ordinary apps</b>
+        <span>Coppervale and Pinewick read their features from Flagsmith with its own SDK. They contain no flagtrail code.</span>
+      </li>
+      <li>
+        <b>Self-hosted Flagsmith</b>
+        <span>Where each company's team turns features on and off, runs experiments and keeps its audit log.</span>
+      </li>
+      <li>
+        <b>flagtrail, watching from outside</b>
+        <span>It reads Flagsmith's webhooks, what each environment serves, and its database through a read-only role. Every record is sealed into a signed log.</span>
+      </li>
+    </ol>
+  </section>
+
+  <section class="wrap" aria-labelledby="stories-h">
+    <h2 id="stories-h" class="eyebrow">Two stories to try</h2>
+    <div class="stories">
+      <article class="story">
+        <div class="story-head">
+          <span class="logo cv" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 28 28"><path d="M7.5 10.5c2.4 5.6 10.6 5.6 13 0" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/><path d="M10.5 17.2c1.7 2.4 5.3 2.4 7 0" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+          <div><b>Coppervale Business</b><span>A business bank · fintech</span></div>
+        </div>
+        <h3>A transfer limit raised for six minutes</h3>
+        <ol class="steps">
+          <li>Whitfield Design Co. tries to send $120,000. Refused: its daily limit, a Flagsmith flag, is $50,000.</li>
+          <li>Someone with database access raises the limit to $500,000, moves money, and puts it back. Flagsmith's own audit log shows nothing.</li>
+          <li>flagtrail alerts within seconds, shows that 34 of 40 business accounts were served the higher limit and for how long, and writes the postmortem and the SOC 2 evidence.</li>
+        </ol>
+        <a class="go" href="/coppervale">Open Coppervale <span aria-hidden="true">→</span></a>
+      </article>
+
+      <article class="story">
+        <div class="story-head">
+          <span class="logo pw" aria-hidden="true"><svg width="16" height="20" viewBox="0 0 22 28"><path d="M11 1c3.6 3.9 5.4 7.2 5.4 10a5.4 5.4 0 0 1-10.8 0C5.6 8.2 7.4 4.9 11 1z" fill="#FFFFFF"/><path d="M11 18v9" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/></svg></span>
+          <div><b>Pinewick</b><span>A furniture store · e-commerce</span></div>
+        </div>
+        <h3>A price experiment, and someone who rigs it</h3>
+        <ol class="steps">
+          <li>A Flagsmith experiment shows the Arlo lounge chair at $1,290 to half the shoppers and $1,490 to the other half. Switch shoppers in the store's footer to see both.</li>
+          <li>Mid-test, someone quietly moves the split to 90/10, toward the higher price.</li>
+          <li>flagtrail's proof of the experiment turns from clean to not clean, naming the change, and a receipt settles a customer's price dispute.</li>
+        </ol>
+        <a class="go" href="/pinewick">Open Pinewick <span aria-hidden="true">→</span></a>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap" aria-labelledby="gives-h">
+    <h2 id="gives-h" class="eyebrow">What flagtrail gives a team</h2>
+    <ul class="gives">
+      <li><b>Silent changes caught</b><span>A flag flipped in the database, a forged webhook or an edited audit row raises an alert in Slack, email or PagerDuty.</span></li>
+      <li><b>Who was affected, proven</b><span>Every customer evaluated at every moment: how many were served what, and for how long.</span></li>
+      <li><b>Evidence auditors accept</b><span>Postmortems and change-management reports where every line is checked against the signed log, offline.</span></li>
+      <li><b>Proof inside Flagsmith</b><span>A browser extension draws proven badges and a red alarm into Flagsmith's own dashboard.</span></li>
+    </ul>
+  </section>
+
+  <section class="wrap" aria-labelledby="links-h">
+    <h2 id="links-h" class="eyebrow">Everything in this demo</h2>
+    <div class="links">
+      <a href="{{ links.flagsmith }}"><b>Flagsmith</b><span>The dashboard both companies use. Sign in as emily@coppervale.demo.</span></a>
+      <a href="{{ links.mailpit }}"><b>Alert inbox</b><span>flagtrail's emails to the on-call engineer.</span></a>
+      <a href="{{ links.guide }}"><b>Step-by-step guide</b><span>Every scene, with the commands that run it.</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <span>flagtrail is open source, MIT licensed. Coppervale, Pinewick and everyone in them are made up for this demo.</span>
+</footer>
+</body>
+</html>

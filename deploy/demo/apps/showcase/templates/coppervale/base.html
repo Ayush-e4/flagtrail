@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Coppervale Business</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/coppervale.css?v={{ v }}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%239A4B1F'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="shell">
+  <nav class="side" aria-label="Main">
+    <a class="brand" href="/coppervale">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#9A4B1F"/><path d="M7.5 10.5c2.4 5.6 10.6 5.6 13 0" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/><path d="M10.5 17.2c1.7 2.4 5.3 2.4 7 0" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Coppervale<small>Business</small></span>
+    </a>
+    <div class="nav">
+      <a href="/coppervale" {% if page == "home" %}aria-current="page"{% endif %}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        Home
+      </a>
+      <a href="/coppervale/send" {% if page == "send" %}aria-current="page"{% endif %}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h13l-3-3M18 16H5l3 3"/></svg>
+        Payments
+      </a>
+      <a href="/coppervale/cards" {% if page == "cards" %}aria-current="page"{% endif %}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18"/></svg>
+        Cards
+      </a>
+      <a href="/coppervale/payees" {% if page == "payees" %}aria-current="page"{% endif %}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.3a6.5 6.5 0 0 1 3.5 5.7"/></svg>
+        Payees
+      </a>
+      <a href="/coppervale/statements" {% if page == "statements" %}aria-current="page"{% endif %}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>
+        Statements
+      </a>
+    </div>
+    <div class="who">
+      <div class="avatar" aria-hidden="true">MB</div>
+      <div><b>{{ person }}</b><span>{{ company }}</span></div>
+    </div>
+  </nav>
+  <main class="main">
+    {% if notice %}
+    <div class="notice" role="status">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0E1726" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+      <span>{{ notice }}</span>
+    </div>
+    {% endif %}
+    {% block main %}{% endblock %}
+    <p class="fine">Coppervale is a fictional bank made to illustrate flagtrail. No real money moves. <a href="/">About this demo</a></p>
+  </main>
+</div>
+</body>
+</html>

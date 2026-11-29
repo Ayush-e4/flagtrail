@@ -1,0 +1,49 @@
+{% extends "coppervale/base.html" %}
+{% block title %}Statements{% endblock %}
+{% block main %}
+<header class="head">
+  <div>
+    <span class="eyebrow">{{ company }}</span>
+    <h1>Statements</h1>
+  </div>
+  <a class="btn" href="/coppervale/statements.csv?account={{ source }}">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+    Download CSV
+  </a>
+</header>
+
+<nav class="tabs" aria-label="Accounts">
+  <a href="/coppervale/statements" {% if source == "all" %}aria-current="page"{% endif %}>All accounts</a>
+  {% for key, a in accounts.items() %}
+  <a href="/coppervale/statements?account={{ key }}" {% if source == key %}aria-current="page"{% endif %}>{{ a[0] }} {{ a[1] }} · {{ balances[key]|usd }}</a>
+  {% endfor %}
+</nav>
+
+<section class="card" aria-label="Transactions" style="padding: 8px 28px">
+  <div style="overflow-x: auto">
+    <table class="table">
+      <thead>
+        <tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Account</th><th scope="col">Method</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr>
+      </thead>
+      <tbody>
+        {% for t in lines %}
+        <tr>
+          <td class="muted">{{ t.at|day }}</td>
+          <td><b>{{ t.recipient }}</b><br><span class="muted">{{ t.note }}</span></td>
+          <td class="muted">{{ accounts[t.source][0] }}</td>
+          <td class="muted">{{ t.method }}{% if t.fee_cents %} · fee {{ t.fee_cents|usd }}{% endif %}</td>
+          <td>{% if t.status == "completed" %}<span class="muted">Completed</span>{% else %}<span class="tag {{ t.status }}">{{ t.status|capitalize }}</span>{% endif %}</td>
+          {% if t.amount_cents < 0 %}
+          <td class="num in">+{{ (-t.amount_cents)|usd }}</td>
+          {% else %}
+          <td class="num {% if t.status == 'cancelled' %}struck{% endif %}">−{{ (t.amount_cents + t.fee_cents)|usd }}</td>
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No transactions yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

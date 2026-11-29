@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Pinewick</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600&family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/pinewick.css?v={{ v }}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 28'%3E%3Cpath d='M11 1c3.6 3.9 5.4 7.2 5.4 10a5.4 5.4 0 0 1-10.8 0C5.6 8.2 7.4 4.9 11 1z' fill='%2324543C'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="page">
+  {% if banner %}<div class="bar" role="status">{{ banner }}</div>{% endif %}
+  <header class="top">
+    <div class="wrap">
+      <a class="logo" href="/pinewick">
+        <svg width="22" height="28" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1c3.6 3.9 5.4 7.2 5.4 10a5.4 5.4 0 0 1-10.8 0C5.6 8.2 7.4 4.9 11 1z" fill="#24543C"/><path d="M11 18v9" stroke="#1B2A22" stroke-width="2" stroke-linecap="round"/></svg>
+        <span class="display">Pinewick</span>
+      </a>
+      <nav class="menu" aria-label="Shop">
+        {% for key, name in categories.items() %}
+        <a href="/pinewick/shop/{{ key }}" {% if section == key %}aria-current="page"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+      <div class="tools">
+        <form class="find" method="get" action="/pinewick/search" role="search">
+          <label for="q" class="sr">Search the store</label>
+          <input id="q" name="q" type="search" placeholder="Search" value="{{ q }}" maxlength="80">
+          <button class="icon" type="submit" aria-label="Search">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+          </button>
+        </form>
+        <a class="icon" href="/pinewick/orders" aria-label="Your orders">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        </a>
+        <a class="icon bag" href="/pinewick/bag" aria-label="Bag, {{ bag_count }} item{{ '' if bag_count == 1 else 's' }}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>
+          {{ bag_count }}
+        </a>
+      </div>
+    </div>
+  </header>
+  {% block main %}{% endblock %}
+  <footer class="foot">
+    <div class="wrap">
+      <span>Pinewick is a fictional store made to illustrate flagtrail. Nothing here is for sale. <a href="/">About this demo</a></span>
+      <nav aria-label="Demo shoppers">
+        <span>Shopping as:</span>
+        {% for s in shoppers %}
+        <a href="?as={{ s.id }}" {% if s.id == shopper.id %}aria-current="true"{% endif %}>{{ s.name }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+  </footer>
+</div>
+</body>
+</html>

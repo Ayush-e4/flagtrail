@@ -1,0 +1,58 @@
+# The showcase: the demo stack plus two fictional apps that use its Flagsmith.
+#
+#   docker compose -f compose.yaml -f compose.showcase.yaml up -d --build --wait
+#
+# Coppervale (a business bank)  http://localhost:8090/coppervale
+# Pinewick (a furniture store)  http://localhost:8090/pinewick
+# The apps use Flagsmith's own SDK and know nothing about flagtrail; flagtrail
+# watches their Flagsmith projects like any other. Flagsmith's login becomes
+# emily@coppervale.demo (Emily Carter, Coppervale's engineer). Demo only.
+x-showcase-admin: &showcase-admin
+  DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-emily@coppervale.demo}
+  DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-flagtrail-demo-password}
+
+volumes:
+  showcase-config: {}  # each app's Flagsmith environment key, written by the seed
+  showcase-data: {}    # the apps' own SQLite: Coppervale's transfers, Pinewick's orders
+
+services:
+  # Sets up both apps in Flagsmith first, so flagtrail's setup connects webhooks to them too.
+  showcase-seed:
+    build: ./deploy/demo/apps
+    image: flagtrail-showcase:local
+    command: [python, -m, showcase.seed]
+    environment:
+      <<: *showcase-admin
+      FLAGSMITH_URL: http://flagsmith:8000
+    volumes: [showcase-config:/config]
+    depends_on:
+      flagsmith: {condition: service_healthy}
+
+  flagtrail-setup:
+    environment: *showcase-admin
+    depends_on:
+      showcase-seed: {condition: service_completed_successfully}
+
+  # Starts Pinewick's experiment once flagtrail has recorded its plan.
+  showcase-start:
+    image: flagtrail-showcase:local
+    command: [python, -m, showcase.seed, start]
+    environment:
+      <<: *showcase-admin
+      FLAGSMITH_URL: http://flagsmith:8000
+    volumes: [showcase-config:/config:ro]
+    depends_on:
+      flagtrail: {condition: service_healthy}
+
+  showcase:
+    image: flagtrail-showcase:local
+    ports: ["127.0.0.1:${SHOWCASE_PORT:-8090}:8090"]
+    environment:  # where the start page links to, as your browser sees them
+      SHOWCASE_FLAGSMITH_URL: http://localhost:${FLAGSMITH_PORT:-8000}
+      SHOWCASE_MAILPIT_URL: http://localhost:${MAILPIT_PORT:-8025}
+    volumes:
+      - showcase-config:/config:ro
+      - showcase-data:/data
+    depends_on:
+      showcase-start: {condition: service_completed_successfully}
+    restart: unless-stopped

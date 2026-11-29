@@ -1,0 +1,126 @@
+{% extends "coppervale/base.html" %}
+{% block title %}Send money{% endblock %}
+{% block main %}
+<header class="head">
+  <div>
+    <span class="eyebrow">Payments</span>
+    <h1>Send money</h1>
+  </div>
+  <div class="pill"><span>Available today</span><b>{{ remaining|usd }}</b></div>
+</header>
+
+{% if sent %}
+<div class="callout ok" role="status">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0B6B4A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>
+  <div style="flex: 1">
+    <b>{% if sent.method == "Wire" %}Sent{% else %}Scheduled{% endif %} {{ sent.amount_cents|usd }} to {{ sent.recipient }}</b>
+    <span>{{ sent.method }} · {{ sent.note }} · reference CV-{{ "%06d"|format(sent.id) }}{% if sent.method == "ACH" %} · arrives Tuesday, Dec 1{% endif %}</span>
+  </div>
+  {% if sent.status == "pending" %}
+  <form method="post" action="/coppervale/transfers/{{ sent.id }}/cancel">
+    <button class="btn" type="submit" style="height: 36px">Cancel transfer</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% if cancelled %}
+<div class="callout neutral" role="status">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>
+  <div><b>Cancelled the {{ cancelled.amount_cents|usd }} transfer to {{ cancelled.recipient }}</b><span>The money stays in your {{ accounts[cancelled.source][0] }} account.</span></div>
+</div>
+{% endif %}
+{% if error %}
+<div class="callout bad" role="alert">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 1px"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+  <div><b>We couldn't send this transfer</b><span>{{ error }}</span></div>
+</div>
+{% endif %}
+
+<form class="row" method="post" action="/coppervale/send" id="send">
+  <section class="card grow3" aria-labelledby="details-h" style="gap: 24px">
+    <h2 id="details-h">Transfer details</h2>
+    <div class="field">
+      <label for="source">From</label>
+      <select id="source" name="source">
+        {% for key, a in accounts.items() %}
+        <option value="{{ key }}" {% if form.source == key %}selected{% endif %}>{{ a[0] }} {{ a[1] }} · {{ balances[key]|usd }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="payee">To</label>
+      <select id="payee" name="payee">
+        {% for p in payees %}
+        <option value="{{ p.key }}" {% if form.payee == p.key %}selected{% endif %}>{{ p.name }} · {{ p.account }}</option>
+        {% endfor %}
+      </select>
+      <a class="hint" href="/coppervale/payees" style="align-self: flex-start">Add a new payee</a>
+    </div>
+    <div class="field">
+      <label for="amount">Amount</label>
+      <div class="amount">
+        <span aria-hidden="true">$</span>
+        <input id="amount" name="amount" inputmode="decimal" autocomplete="off" value="{{ form.amount }}">
+        <em>USD</em>
+      </div>
+      <span class="hint">Daily transfer limit {{ limit|usd(true) }} · {{ remaining|usd }} left today</span>
+    </div>
+    <fieldset class="field">
+      <legend style="margin-bottom: 8px">Delivery</legend>
+      <div class="choices">
+        <label class="choice">
+          <input type="radio" name="method" value="ach" {% if form.method != "wire" or not wire %}checked{% endif %}>
+          <span><b><span>ACH</span><span>Free</span></b><span class="hint">Arrives Tuesday, Dec 1 · can be cancelled until 6:00 PM ET</span></span>
+        </label>
+        {% if wire %}
+        <label class="choice">
+          <input type="radio" name="method" value="wire" {% if form.method == "wire" %}checked{% endif %}>
+          <span><b><span>Same-day wire</span><span>{{ wire_fee|usd }}</span></b><span class="hint">Arrives today if sent by 5:00 PM ET</span></span>
+        </label>
+        {% endif %}
+      </div>
+    </fieldset>
+    <div class="field">
+      <label for="note">Memo <span style="font-weight: 400; color: var(--muted)">(optional)</span></label>
+      <input id="note" name="note" type="text" maxlength="140" value="{{ form.note }}">
+    </div>
+  </section>
+
+  <aside class="card grow2" aria-labelledby="review-h">
+    <h2 id="review-h">Review</h2>
+    <dl class="sum">
+      <div><dt>Amount</dt><dd data-amount>${{ form.amount }}</dd></div>
+      <div><dt>Fee</dt><dd data-fee>{% if form.method == "wire" and wire %}{{ wire_fee|usd }}{% else %}$0.00{% endif %}</dd></div>
+      <div><dt>Delivery</dt><dd data-method>{% if form.method == "wire" and wire %}Same-day wire{% else %}ACH{% endif %}</dd></div>
+      <div class="total"><dt data-payee>Recipient receives</dt><dd data-amount>${{ form.amount }}</dd></div>
+    </dl>
+    {% if screening %}
+    <span class="chip">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>
+      Screened by Coppervale Shield
+    </span>
+    {% endif %}
+    <button class="btn primary big" type="submit" data-send>Send ${{ form.amount }}</button>
+    <p class="center hint">You'll see a confirmation before the money leaves.</p>
+  </aside>
+</form>
+<script>
+// Keep the review in step with the form as it's filled in. The server checks everything again.
+(() => {
+  const form = document.getElementById("send");
+  const fmt = (n) => "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const update = () => {
+    const amount = parseFloat(form.elements.amount.value.replace(/[$,\s]/g, "")) || 0;
+    const wire = form.elements.namedItem("method").value === "wire";
+    form.querySelectorAll("[data-amount]").forEach((n) => { n.textContent = fmt(amount); });
+    form.querySelector("[data-fee]").textContent = fmt(wire ? {{ wire_fee / 100 }} : 0);
+    form.querySelector("[data-method]").textContent = wire ? "Same-day wire" : "ACH";
+    form.querySelector("[data-payee]").textContent = form.elements.payee.selectedOptions[0].text.split(" · ")[0] + " receives";
+    form.querySelector("[data-send]").textContent = "Send " + fmt(amount);
+  };
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  update();
+})();
+</script>
+{% endblock %}

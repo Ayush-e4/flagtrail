@@ -1,0 +1,29 @@
+{% extends "pinewick/base.html" %}
+{% import "pinewick/art.html" as art %}
+{% block title %}{{ title }}{% endblock %}
+{% block main %}
+<main class="wrap">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <h1 class="display" style="margin: 0">{{ title }}</h1>
+    {% if searched %}
+    <form class="bigfind" method="get" action="/pinewick/search" role="search">
+      <label for="q2" class="sr">Search the store</label>
+      <input id="q2" name="q" type="search" value="{{ q }}" placeholder="Try “oak”, “lamp” or “bouclé”" maxlength="80" {% if not q %}autofocus{% endif %}>
+      <button class="cta" type="submit" style="width: auto; padding: 0 28px; height: 52px">Search</button>
+    </form>
+    {% endif %}
+    <p class="muted">{% if searched and q and not items %}Nothing matched “{{ q }}”. Try a simpler word.{% elif items %}{{ items|length }} piece{{ '' if items|length == 1 else 's' }}{% endif %}</p>
+  </div>
+  {% if items %}
+  <div class="grid">
+    {% for p in items %}
+    <a class="tile" href="/pinewick/p/{{ p.slug }}">
+      <div class="photo {{ 'linen' if p.tint == 'linen' else '' }}">{{ art.by_name(p.art) }}</div>
+      <div class="name"><span>{{ p.name }}</span><span>{{ p.shown_price|usd }}</span></div>
+      <span class="muted" style="font-size: 14px">{{ p.options|join(" · ") }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</main>
+{% endblock %}

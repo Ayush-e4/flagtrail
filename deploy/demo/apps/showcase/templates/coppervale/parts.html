@@ -1,0 +1,41 @@
+{% macro initials(name) -%}
+{%- set w = name.replace("·", "").split() -%}
+{{ w[0][:1] }}{{ (w[1] if w|length > 1 else "")[:1] }}
+{%- endmacro %}
+
+{% macro row(t, accounts) %}
+<li>
+  <div class="avatar grey" aria-hidden="true">{{ initials(t.recipient) }}</div>
+  <div class="what">
+    <b>{{ t.recipient }}</b>
+    <span>{{ accounts[t.source][0] }} · {{ t.method }} · {{ t.note }} · {{ t.at|day }}</span>
+  </div>
+  {% if t.status != "completed" %}<span class="tag {{ t.status }}">{{ t.status|capitalize }}</span>{% endif %}
+  {% if t.amount_cents < 0 %}
+  <span class="amt in">+{{ (-t.amount_cents)|usd }}</span>
+  {% else %}
+  <span class="amt {% if t.status == 'cancelled' %}struck{% endif %}">−{{ (t.amount_cents + t.fee_cents)|usd }}</span>
+  {% endif %}
+</li>
+{% endmacro %}
+
+{% macro card(person, locked=false) %}
+<div class="cardart {% if locked %}locked{% endif %}">
+  <div class="t">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#C97A45"/><path d="M7.5 10.5c2.4 5.6 10.6 5.6 13 0" fill="none" stroke="#0E1726" stroke-width="2" stroke-linecap="round"/><path d="M10.5 17.2c1.7 2.4 5.3 2.4 7 0" fill="none" stroke="#0E1726" stroke-width="2" stroke-linecap="round"/></svg>
+    <span>{% if locked %}Locked{% else %}Business debit{% endif %}</span>
+  </div>
+  <div>
+    <div class="n">•••• •••• •••• 4821</div>
+    <div class="b"><span>{{ person }}</span><span>09/29</span></div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro lock_form(locked, back) %}
+<form method="post" action="/coppervale/cards/lock" style="display: contents">
+  <input type="hidden" name="locked" value="{{ '0' if locked else '1' }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <button class="btn" type="submit" style="flex: 1 1 120px">{{ "Unlock card" if locked else "Lock card" }}</button>
+</form>
+{% endmacro %}

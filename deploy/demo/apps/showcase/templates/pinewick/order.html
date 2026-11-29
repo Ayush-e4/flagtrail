@@ -1,0 +1,92 @@
+{% extends "pinewick/base.html" %}
+{% import "pinewick/art.html" as art %}
+{% block title %}Order {{ order.number }}{% endblock %}
+{% block main %}
+<main class="wrap" style="padding-top: 28px">
+  <div style="display: flex; flex-direction: column; gap: 12px">
+    <a class="back" href="/pinewick/orders">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+      Your orders
+    </a>
+    <div class="title">
+      <h1 class="display">Order {{ order.number }}</h1>
+      <span class="status"><i aria-hidden="true"></i>Preparing to ship</span>
+    </div>
+    <p class="muted">Placed {{ order.at|stamp }} by {{ order.buyer.name }}</p>
+  </div>
+
+  {% if placed %}<div class="note ok" role="status">Thank you, {{ order.buyer.name.split()[0] }}. Your order is placed, and a receipt is on its way.</div>{% endif %}
+
+  <ol class="steps" aria-label="Order progress">
+    <li class="done"><b>Ordered</b><span>{{ order.at|day }}</span></li>
+    <li class="done"><b>Being made</b><span>In the workshop</span></li>
+    <li><b>Shipped</b><span>In about 2 weeks</span></li>
+    <li><b>Delivered</b><span>By appointment</span></li>
+  </ol>
+
+  <div class="cols">
+    <section class="box main-col" aria-labelledby="items-h">
+      <h2 id="items-h">Items</h2>
+      <ul class="items">
+        {% for it in order["items"] %}
+        <li>
+          <a class="thumb {{ 'linen' if it.product.tint == 'linen' else '' }}" href="/pinewick/p/{{ it.slug }}" aria-label="{{ it.name }}">{{ art.by_name(it.product.art) }}</a>
+          <div class="what"><a href="/pinewick/p/{{ it.slug }}">{{ it.name }}</a><span>{{ it.option }} · Qty {{ it.qty }}</span></div>
+          <span class="amt">{{ (it.price_cents * it.qty)|usd }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <dl class="totals">
+        <div><dt>Subtotal</dt><dd>{{ order.subtotal|usd }}</dd></div>
+        <div><dt>Delivery</dt><dd>Free</dd></div>
+        <div><dt>Sales tax (8.25%)</dt><dd>{{ order.tax|usd }}</dd></div>
+        <div class="grand"><dt>Total charged</dt><dd>{{ order.total|usd }}</dd></div>
+      </dl>
+    </section>
+
+    <div class="side-col">
+      <section class="box" aria-labelledby="delivery-h" style="padding: 24px 28px">
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="delivery-h">Delivery</h2>
+          <address>{{ order.buyer.name }}<br>{{ order.buyer.city }}</address>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 18px; border-top: 1px solid var(--line-2)">
+          <h2>Payment</h2>
+          <span class="muted">Visa ending in 2204</span>
+        </div>
+      </section>
+
+      <section class="box" aria-labelledby="help-h" style="padding: 24px 28px; gap: 14px" id="help">
+        {% if order.problem %}
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="help-h">We're looking into it</h2>
+          <p class="muted">You told us on {{ order.problem_at|day }}: <b>{{ order.problem }}</b>.</p>
+          <blockquote class="quote">{{ order.problem_detail }}</blockquote>
+          <p class="muted">We'll reply within one business day.</p>
+        </div>
+        {% else %}
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <h2 id="help-h">Something not right?</h2>
+          <p class="muted">Tell us if the price, an item or the address looks wrong. We reply within one business day.</p>
+        </div>
+        <details class="report" {% if error %}open{% endif %}>
+          <summary class="ghost">Report a problem with this order</summary>
+          <form method="post" action="/pinewick/orders/{{ order.number }}/problem">
+            {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+            <fieldset>
+              <legend>What's wrong?</legend>
+              {% for key, label in problems.items() %}
+              <label class="radio"><input type="radio" name="reason" value="{{ key }}" {% if loop.first %}checked{% endif %}> {{ label }}</label>
+              {% endfor %}
+            </fieldset>
+            <label for="detail" style="font-weight: 600; font-size: 14px">Tell us more</label>
+            <textarea id="detail" name="detail" rows="4" maxlength="1000" placeholder="e.g. A friend paid $1,290 for the same chair the same evening." required></textarea>
+            <button class="cta" type="submit" style="height: 48px">Send report</button>
+          </form>
+        </details>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</main>
+{% endblock %}

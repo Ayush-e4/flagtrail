@@ -1,0 +1,74 @@
+{% extends "coppervale/base.html" %}
+{% import "coppervale/parts.html" as parts %}
+{% block title %}Home{% endblock %}
+{% block main %}
+<header class="head">
+  <div>
+    <span class="eyebrow">{{ company }}</span>
+    <h1>Good evening, Michael</h1>
+  </div>
+  <div class="actions">
+    <a class="btn primary" href="/coppervale/send">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M9 5h10v10"/></svg>
+      Send money
+    </a>
+    <a class="btn" href="/coppervale/send?payee={{ bill.payee }}&amp;amount={{ bill.amount|urlencode }}&amp;note={{ bill.note|urlencode }}">Pay a bill</a>
+  </div>
+</header>
+
+<section class="card balances" aria-label="Balances">
+  <a class="total" href="/coppervale/statements">
+    <span class="eyebrow">Total balance</span>
+    {% set t = total|usd %}
+    <span class="figure">{{ t[:-3] }}<small>{{ t[-3:] }}</small></span>
+    <span class="sub">Across 2 accounts</span>
+  </a>
+  <a href="/coppervale/statements?account=operating">
+    <span class="eyebrow">Operating ··4821</span>
+    <span class="figure-2">{{ balances.operating|usd }}</span>
+    <span class="sub">Available now</span>
+  </a>
+  <a href="/coppervale/statements?account=reserve">
+    <span class="eyebrow">Reserve ··9034</span>
+    <span class="figure-2">{{ balances.reserve|usd }}</span>
+    <span class="sub">Earning 4.10% APY</span>
+  </a>
+</section>
+
+<div class="row">
+  <section class="card grow3" aria-labelledby="activity-h" style="padding-bottom: 12px; gap: 8px">
+    <div class="split">
+      <h2 id="activity-h">Recent activity</h2>
+      <a href="/coppervale/statements" style="font-size: 14px; font-weight: 500">View all</a>
+    </div>
+    <ul class="list">
+      {% for t in rows[:6] %}{{ parts.row(t, accounts) }}{% endfor %}
+    </ul>
+  </section>
+
+  <div class="stack grow2">
+    <section class="card" aria-labelledby="limit-h">
+      <div class="limit">
+        <div class="limit-top">
+          <h2 id="limit-h">Daily transfer limit</h2>
+          <b>{{ limit|usd(true) }}</b>
+        </div>
+        <div class="meter" aria-hidden="true"><i style="width: {{ ([100, 100 * used / limit]|min) if limit else 100 }}%"></i></div>
+        <span class="hint">{{ used|usd }} sent today · {{ remaining|usd }} left</span>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="card-h">
+      <div class="split">
+        <h2 id="card-h">Company card</h2>
+        {% if card_locked %}<span class="tag cancelled">Locked</span>{% endif %}
+      </div>
+      {{ parts.card(person, locked=card_locked) }}
+      <div class="actions">
+        {{ parts.lock_form(card_locked, "/coppervale") }}
+        <a class="btn" href="/coppervale/cards?show=1" style="flex: 1 1 120px">Card details</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
