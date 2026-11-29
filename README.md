@@ -1,4 +1,4 @@
-# flagtrail
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/flagtrail-logo-dark.png"><img src="docs/img/flagtrail-logo.png" alt="flagtrail" width="320"></picture></h1>
 
 **A tamper-evident audit trail for self-hosted Flagsmith.** flagtrail records
 two things:
