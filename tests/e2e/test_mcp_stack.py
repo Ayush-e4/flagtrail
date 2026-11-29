@@ -13,6 +13,7 @@ import asyncio
 import json
 import os
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -60,15 +61,17 @@ def test_it_offers_only_read_only_tools(stack: Stack) -> None:
 
 def test_it_hands_back_proofs_it_checked(stack: Stack, tmp_path: Path) -> None:
     witness = tmp_path / "witness.json"
-    ask = [("verify_entry", {"seq": 0}),
-           ("postmortem", {"environment": "Production", "start": "2000-01-01T00:00:00Z"})]
-
-    def settled() -> Any:  # up to the log's end, the newest changes count once they settle
-        _, [[entry], [pm]] = _ask(stack, ask, witness=witness)
-        assert entry["verified"] is True and pm["verified"] is True, (entry, pm)
-        return pm if pm["complete"] else None
-
-    pm = stack.wait_for("a settled postmortem", settled)
+    # From long before flagtrail was watching to a minute after it started: long settled, so
+    # complete, whatever the tests before this one did to the newest end of the log.
+    env = next(e for e in stack.ft("/api/environments")["environments"]
+               if e["name"] == "Production" and e["since"])
+    end = (datetime.fromisoformat(env["since"].replace("Z", "+00:00")) + timedelta(minutes=1)).isoformat()
+    _, [[entry], [pm]] = _ask(stack, [
+        ("verify_entry", {"seq": 0}),
+        ("postmortem", {"environment": "Production", "start": "2000-01-01T00:00:00Z", "end": end}),
+    ], witness=witness)
+    assert entry["verified"] is True, entry
+    assert pm["verified"] is True and pm["complete"] is True, (pm.get("problems"), pm.get("window"))
     assert "started watching" in pm["note"]  # not a 404: it answers from the first snapshot
     assert pm["witnessed"] is True and witness.is_file()  # the agent's own memory of the log
 
