@@ -89,6 +89,8 @@ def test_a_silent_change_turns_it_red_and_opens_a_proven_incident(stack: Stack, 
     finally:
         sql(f"UPDATE features_featurestate SET enabled = NOT enabled WHERE id = {row}")
         stack.wait_for("the flag back", lambda: _flips(stack, start) >= 2)
+        # and its alert too, so it can't land in a later test's quiet window
+        stack.wait_for("its alert", lambda: stack.alerts(start).count("SILENT_CHANGE") >= 2)
     assert not page.errors, page.errors
 
 
