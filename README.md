@@ -298,6 +298,15 @@ It works with any self-hosted Flagsmith or app.flagsmith.com.
 
 ## Deploying it for real
 
+A ready-built image for Intel and ARM is on GitHub's registry, so nothing has to be built:
+
+```sh
+docker pull ghcr.io/ayush-e4/flagtrail:0.1.0
+docker run --rm ghcr.io/ayush-e4/flagtrail:0.1.0 --help
+```
+
+Set `FLAGTRAIL_IMAGE=ghcr.io/ayush-e4/flagtrail:0.1.0` to use it with the compose file below.
+
 [`deploy/sidecar.compose.yaml`](deploy/sidecar.compose.yaml) runs flagtrail
 next to an existing Flagsmith with:
 
@@ -725,8 +734,6 @@ agent through a whole incident with the **Flagsmith CLI** and flagtrail together
 Read-only commands are pre-approved in its frontmatter; the one write goes through the agent's
 own permission prompt as well as the skill's rule. A measured run on the demo reads about
 1,000 bytes of tool output in all ([the run](skills/flag-incident-response/references/demo-run.md)).
-That run also found that Flagsmith 2.294.0 writes no audit record for a value change made with
-an organisation API key, so flagtrail flags even the fix; the skill signs that too.
 
 ## Development
 

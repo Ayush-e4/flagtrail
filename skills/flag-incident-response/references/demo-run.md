@@ -21,10 +21,11 @@ itself (6.7 KB, about 1,700 tokens) when it loads. The one expensive mistake on 
 leaving `--yes` off the approved write: without a terminal the CLI refuses and prints its whole
 help (2,520 bytes), which is why the skill says exactly when `--yes` belongs.
 
-The run also found a gap in Flagsmith 2.294.0: a **value** change made with an organisation API
-key gets no audit record and no webhook (on/off toggles by the same key do, and so do value
-changes by people). flagtrail therefore raised `SILENT_CHANGE` on the fix itself, correctly, and
-the skill signs that alert too.
+In this run the step-5 `diff` showed `reported: []`, most likely because it was read too soon
+after the fix. We first took that for a gap in Flagsmith. Re-tested on 29 November against Flagsmith 2.294.0
+with Flagsmith CLI v2.0.0: value changes made with an organisation API key, on this flag and on
+a plain one, each wrote an audit record attributed to the key and sent a webhook. So the skill
+now asks once more after 10 seconds before treating a missing report as real.
 
 To count an agent's tokens for your own run: `claude -p "…" --output-format json` reports
 `usage` for the whole session.
