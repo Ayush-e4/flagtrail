@@ -70,6 +70,8 @@ def create_app(rt: Runtime, *, start_watcher: bool = True) -> FastAPI:
         response.headers.update(SECURITY_HEADERS)
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
+        elif request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"  # an upgrade must never mix old and new code
         return response
 
     def auth(request: Request) -> None:

@@ -76,6 +76,8 @@ jobs:
       - name: Start Flagsmith and flagtrail
         run: docker compose up -d --build --wait --wait-timeout 600
       - run: uv sync --locked
+      - name: Chromium, for the Console and the extension in a real browser
+        run: uv run playwright install --with-deps chromium
       - run: uv run pytest tests/e2e -v
       - name: Logs
         if: failure()

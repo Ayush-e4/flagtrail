@@ -1,0 +1,1 @@
+{"attack":"edit","title":"Edit a record","action":"Edited entry 19 in place with SQL UPDATE","detected":false,"report":{"origin":"demo.flagtrail.local/flagsmith","size":89,"root":"d39e489585ee212b8cb5eb91016f509d3d9856cd0895e3c5f5e735b46443396e","sealed_size":89,"checkpoints_checked":108,"sources":["database","dir:/anchor"],"findings":[],"ok":true}}

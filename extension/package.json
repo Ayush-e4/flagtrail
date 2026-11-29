@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm --prefix ../js run build && esbuild ../js/dist/index.js --bundle --format=esm --platform=browser --outfile=vendor/flagtrail.js",
+    "build": "npm --prefix ../js run build && esbuild ../js/dist/index.js --bundle --format=esm --platform=browser --outfile=vendor/flagtrail.js && cp vendor/flagtrail.js ../src/flagtrail/server/static/vendor/flagtrail.js",
     "test": "node --test test/*.test.js"
   },
   "devDependencies": {
