@@ -176,6 +176,20 @@ Flagsmith ──webhooks──▶ recorder ──▶ entries (RFC 8785 JSON)
 The format is specified in [docs/SPEC.md](docs/SPEC.md). Python and
 TypeScript agree on it byte for byte, checked by shared test vectors.
 
+### Where Flagsmith's own audit log falls short
+
+Flagsmith users have reported these as open issues. flagtrail doesn't depend on the audit API,
+so none of them hides a change from it:
+
+| Open issue | What happens | What flagtrail does |
+|---|---|---|
+| [Flagsmith#9172](https://github.com/Flagsmith/flagsmith/issues/9172) | Self-hosted without an Enterprise licence, the audit API answers with an empty list that looks exactly like "nothing changed". | Reads `audit_auditlog` through a read-only role, so it sees every row whatever the plan. |
+| [Flagsmith#9117](https://github.com/Flagsmith/flagsmith/issues/9117) | The audit API returns HTTP 500 when called with an organisation API key. | Never calls that endpoint. |
+| [Flagsmith#8261](https://github.com/Flagsmith/flagsmith/issues/8261) | Changes made with an API key show a blank user in the audit log. | Its record of each flag change names the API key, taken from Flagsmith's flag webhook. |
+
+And all three assume the audit table is honest. A change written straight to the database
+has no audit row at all; flagtrail still sees it in what the environment serves.
+
 ## Hear about it as it happens
 
 flagtrail tells people the moment something happens, on Slack, Telegram, email,
