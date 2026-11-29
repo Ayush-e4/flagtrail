@@ -34,7 +34,7 @@ In both runs the fix itself came back as `reported: []`, and flagtrail raised a 
   the new value with its own last history entry (`features_historicalfeaturestatevalue`), which
   never saw the database write: 50000 then 50000 looks like no change.
 
-So the moment the audit log matters most, an incident's fix, is the one it misses. flagtrail
+Reported as [Flagsmith#9185](https://github.com/Flagsmith/flagsmith/issues/9185). So the moment the audit log matters most, an incident's fix, is the one it misses. flagtrail
 still records it, because it watches what is served. The skill tells the agent to expect this
 and to sign that alert too.
 
