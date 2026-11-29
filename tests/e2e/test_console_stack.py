@@ -12,6 +12,7 @@ Needs Playwright's Chromium: uv run playwright install chromium.
 from __future__ import annotations
 
 import os
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -54,6 +55,22 @@ def _sign_in(page: Any, stack: Stack) -> None:
     expect(page.get_by_text("Verified in this browser")).to_be_visible()
 
 
+def _settle(stack: Stack, start: int, quiet: float = 45.0) -> None:
+    """Wait until this test's alerts stop arriving. Strict mode reports database writes with no
+    audit record (HIDDEN_WRITE) only after its audit window closes, which can be after the test
+    ends: left alone, those alerts land in the next test's "nothing happened" window."""
+    seen, since = None, time.monotonic()
+    deadline = since + TIMEOUT + quiet
+    while time.monotonic() < deadline:
+        now = stack.alerts(start)
+        if now != seen:
+            seen, since = now, time.monotonic()
+        elif time.monotonic() - since >= quiet:
+            return
+        time.sleep(1)
+    pytest.fail("this test's alerts never stopped arriving")
+
+
 def _flips(stack: Stack, start: int) -> int:
     return sum(1 for e in stack.since(start) if e["kind"] == "flagsmith.snapshot" and any(
         str(c.get("path", "")).startswith(f"flags.{FLAG}.") for c in e["data"].get("changes", [])))
@@ -89,8 +106,7 @@ def test_a_silent_change_turns_it_red_and_opens_a_proven_incident(stack: Stack, 
     finally:
         sql(f"UPDATE features_featurestate SET enabled = NOT enabled WHERE id = {row}")
         stack.wait_for("the flag back", lambda: _flips(stack, start) >= 2)
-        # and its alert too, so it can't land in a later test's quiet window
-        stack.wait_for("its alert", lambda: stack.alerts(start).count("SILENT_CHANGE") >= 2)
+        _settle(stack, start)
     assert not page.errors, page.errors
 
 
