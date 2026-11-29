@@ -706,6 +706,24 @@ an agent to investigate incidents with it. It answers questions like "who
 changed this flag?" and "what was production serving at 02:14?", triages each
 alert, and handles evidence.
 
+## Agent Skill: put out a flag fire
+
+[`skills/flag-incident-response`](skills/flag-incident-response/SKILL.md) takes a coding
+agent through a whole incident with the **Flagsmith CLI** and flagtrail together:
+
+1. **find** the change behind a symptom, and whether anyone reported it (`flagtrail diff`);
+2. **confirm** what Flagsmith holds now (`flagsmith flag get --jq`);
+3. **size** who was served the bad value and for how long (`flagtrail blast`);
+4. **propose** one exact `flagsmith flag update` command, and stop for a person's yes;
+5. **fix and confirm** it twice: Flagsmith has it, and customers are actually served it;
+6. **leave the trail**: a signed explanation and a proven postmortem file.
+
+Read-only commands are pre-approved in its frontmatter; the one write goes through the agent's
+own permission prompt as well as the skill's rule. A measured run on the demo reads about
+1,000 bytes of tool output in all ([the run](skills/flag-incident-response/references/demo-run.md)).
+That run also found that Flagsmith 2.294.0 writes no audit record for a value change made with
+an organisation API key, so flagtrail flags even the fix; the skill signs that too.
+
 ## Development
 
 ```sh
