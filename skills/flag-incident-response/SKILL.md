@@ -100,10 +100,11 @@ Flagsmith says the right value; flagtrail must show it **served** (`changes` has
 flagtrail polls every few seconds: if `changes` is empty, wait 10 s and ask once more. Still
 nothing after a minute: report that the fix is not yet served. Don't re-run it.
 
-`reported` names the CLI's API key once Flagsmith's webhook arrives, usually a few seconds after
-`changes` shows the fix: if it is empty, ask once more after 10 s. If flagtrail still raises a
-`SILENT_CHANGE` about your own fix, the report never arrived: say so plainly, and sign that alert
-in step 6 as well.
+`reported` names the CLI's API key once Flagsmith's webhook arrives, a few seconds after
+`changes` shows the fix. **After a database write it stays empty**, and flagtrail raises a new
+`SILENT_CHANGE` about your own fix: Flagsmith compares with its own last history, which never saw
+the write, so restoring the old value looks like no change and gets no audit record or webhook.
+That alert is right, not a failure: say so plainly, and sign it in step 6 as well.
 
 ## 6. Leave the trail
 

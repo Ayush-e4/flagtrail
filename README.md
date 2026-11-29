@@ -186,6 +186,7 @@ so none of them hides a change from it:
 | [Flagsmith#9172](https://github.com/Flagsmith/flagsmith/issues/9172) | Self-hosted without an Enterprise licence, the audit API answers with an empty list that looks exactly like "nothing changed". | Reads `audit_auditlog` through a read-only role, so it sees every row whatever the plan. |
 | [Flagsmith#9117](https://github.com/Flagsmith/flagsmith/issues/9117) | The audit API returns HTTP 500 when called with an organisation API key. | Never calls that endpoint. |
 | [Flagsmith#8261](https://github.com/Flagsmith/flagsmith/issues/8261) | Changes made with an API key show a blank user in the audit log, and deleting the key later erases even the link to it. | Records the key's name with the change (read from the audit table with a two-column grant, never the hashed key), sealed, so it survives the key's deletion. |
+| [Flagsmith#9185](https://github.com/Flagsmith/flagsmith/issues/9185) (we reported it) | After a direct database write, the fix made through Flagsmith writes no audit record and sends no webhook. | Records the fix anyway, from what the environment serves. |
 
 And all three assume the audit table is honest. A change written straight to the database
 has no audit row at all; flagtrail still sees it in what the environment serves.
@@ -747,7 +748,18 @@ agent through a whole incident with the **Flagsmith CLI** and flagtrail together
 
 Read-only commands are pre-approved in its frontmatter; the one write goes through the agent's
 own permission prompt as well as the skill's rule. A measured run on the demo reads about
-1,000 bytes of tool output in all ([the run](skills/flag-incident-response/references/demo-run.md)).
+1,000 bytes of tool output in all.
+
+A real Claude Code run took the whole incident in 26 turns: it found the database write, sized
+it (34 of 40 customers), proposed the fix and stopped for a yes, then fixed, confirmed and signed
+it. That came to 6,921 output tokens and 1,271,694 tokens in all, 95% of them cache reads
+([the run](skills/flag-incident-response/references/demo-run.md)).
+
+It also showed a Flagsmith gap worth knowing. **After a direct database write, the fix made
+through Flagsmith writes no audit record and sends no webhook**, by a person or an API key,
+because Flagsmith compares the new value with its own last history entry
+([Flagsmith#9185](https://github.com/Flagsmith/flagsmith/issues/9185)). flagtrail records the
+fix anyway, from what is served.
 
 ## Development
 

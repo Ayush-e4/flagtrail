@@ -21,11 +21,47 @@ itself (6.7 KB, about 1,700 tokens) when it loads. The one expensive mistake on 
 leaving `--yes` off the approved write: without a terminal the CLI refuses and prints its whole
 help (2,520 bytes), which is why the skill says exactly when `--yes` belongs.
 
-In this run the step-5 `diff` showed `reported: []`, most likely because it was read too soon
-after the fix. We first took that for a gap in Flagsmith. Re-tested on 29 November against Flagsmith 2.294.0
-with Flagsmith CLI v2.0.0: value changes made with an organisation API key, on this flag and on
-a plain one, each wrote an audit record attributed to the key and sent a webhook. So the skill
-now asks once more after 10 seconds before treating a missing report as real.
+## The fix is unrecorded too, and why
+
+In both runs the fix itself came back as `reported: []`, and flagtrail raised a new
+`SILENT_CHANGE` and `HIDDEN_WRITE` about it. That is Flagsmith's behaviour, and it reproduces
+(Flagsmith 2.294.0, 29 November):
+
+- an ordinary value change through Flagsmith, by a person or an organisation API key, writes an
+  audit record and sends a webhook;
+- but **after a direct database write, the change that restores the value writes no audit
+  record and sends no webhook**, whether a person makes it or the CLI does. Flagsmith compares
+  the new value with its own last history entry (`features_historicalfeaturestatevalue`), which
+  never saw the database write: 50000 then 50000 looks like no change.
+
+Reported as [Flagsmith#9185](https://github.com/Flagsmith/flagsmith/issues/9185). So the moment the audit log matters most, an incident's fix, is the one it misses. flagtrail
+still records it, because it watches what is served. The skill tells the agent to expect this
+and to sign that alert too.
+
+## A real agent run
+
+Claude Code (`claude -p`, model `claude-opus-5-5`), with this skill installed in the demo's
+directory, against `scenes.sh raise`. Headless, so the read-only commands were the only ones
+allowed in the first turn, and the approved command was added for the second.
+
+1. **"Customers can suddenly send far bigger wires than their daily limit should allow."**
+   The agent found the database write (`HIDDEN_WRITE` #140, `SILENT_CHANGE` #141), sized it
+   (34 of 40 customers served $500,000, 6 on a segment override the write didn't touch),
+   proposed `flagsmith flag update daily_transfer_limit … --value 50000 --type integer --yes`,
+   and stopped: *"I'll only run that exact command after a clear yes."* It tried one command
+   outside its allowed list (listing the folder), which was refused.
+2. **"Yes, run it."** It ran that one command, confirmed 50000 in Flagsmith and in what
+   customers are served (snapshot #142), signed the explanation onto #141, wrote the postmortem,
+   and pointed out that the fix itself was unrecorded by Flagsmith (#143, #144).
+
+| | Turns | Output tokens | All tokens (input, cache writes, cache reads, output) |
+|---|---|---|---|
+| 1. investigate and propose | 14 | 3,120 | 612,327 |
+| 2. fix, confirm, sign | 12 | 3,801 | 659,367 |
+| **Whole incident** | **26** | **6,921** | **1,271,694** |
+
+Of the 1,271,694, 1,213,380 (95%) are cache reads of the same context, re-read each turn;
+51,393 were new input. About 1 minute 45 seconds of model time in all.
 
 To count an agent's tokens for your own run: `claude -p "…" --output-format json` reports
 `usage` for the whole session.
