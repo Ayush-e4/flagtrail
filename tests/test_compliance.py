@@ -64,6 +64,11 @@ def test_the_report(runtime, quarter):
     assert any("SOC 2 CC8.1" in c["clauses"] for c in r["controls"])
 
 
+def _nudge(stamp: str) -> str:
+    """The same time with its last digit changed, whatever that digit was."""
+    return stamp[:-2] + ("8" if stamp[-2] == "9" else "9") + stamp[-1]
+
+
 def test_a_long_period_is_split_into_parts_that_join_up(runtime, quarter, monkeypatch):
     whole = _check(runtime, compliance(runtime.ledger, "Production", quarter))
     import flagtrail.postmortem_verify as pmv
@@ -81,7 +86,7 @@ def test_a_long_period_is_split_into_parts_that_join_up(runtime, quarter, monkey
             (lambda b: b["parts"].pop(1), "join up"),
             (lambda b: b["parts"].reverse(), "join up"),
             (lambda b: b["parts"].pop(), "ends before"),
-            (lambda b: b["period"].update({"from": b["period"]["from"][:-2] + "9Z"}), "join up"),
+            (lambda b: b["period"].update({"from": _nudge(b["period"]["from"])}), "join up"),
             (lambda b: b.update(parts=[]), "1 to"),
     ):
         tampered = json.loads(json.dumps(bundle))

@@ -76,6 +76,14 @@ def create_signer(key_file: Path, name: str) -> Signer:
     return signer
 
 
+_DEFAULT_OWNERS = ("S-1-5-18", "S-1-5-32-544", "S-1-3-4")  # SYSTEM, Administrators, OWNER RIGHTS
+
+
+def _icacls(path: Path, *args: str) -> None:
+    subprocess.run(["icacls", str(path), *args], check=True, capture_output=True,
+                   encoding="utf-8", errors="replace", timeout=30)
+
+
 def restrict_to_current_user(path: Path) -> None:
     """Windows' chmod 600: drop inherited permissions and grant only the current account.
 
@@ -87,8 +95,11 @@ def restrict_to_current_user(path: Path) -> None:
         sid = next(csv.reader([whoami.stdout.strip()]))[-1]
         if not sid.startswith("S-1-"):
             raise ValueError(f"unexpected output from whoami: {whoami.stdout.strip()[:100]!r}")
-        subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", f"*{sid}:F"],
-                       check=True, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+        _icacls(path, "/inheritance:r", "/grant:r", f"*{sid}:F")
+        # A folder made with mode 0o700 (Python 3.12.4+) hands new files explicit, not
+        # inherited, entries for SYSTEM, Administrators and the owner: remove them too.
+        others = [f"*{s}" for s in _DEFAULT_OWNERS if s != sid]
+        _icacls(path, "/remove:g", *others)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         detail = getattr(exc, "stderr", None) or getattr(exc, "stdout", None) or exc
         raise PermissionError(f"could not limit {path} to your account: {str(detail).strip()[:300]}") from exc
