@@ -160,6 +160,15 @@ of their reach as they are made:
 The browser extension is also a witness: it remembers the last checkpoint it
 accepted and makes flagtrail prove the log only grew.
 
+Checkpoints can also be published, as Certificate Transparency publishes
+certificates. `scripts/publish_checkpoints.py` reads a flagtrail's public
+checkpoint and consistency proofs, refuses anything that doesn't verify or
+doesn't extend what it published before, and commits the rest to a public git
+repository. Its page re-checks the whole chain in the visitor's browser, so
+customers and auditors can monitor a log without credentials or software. The
+demo's log is public at
+[ayush-e4.github.io/flagtrail-checkpoints](https://ayush-e4.github.io/flagtrail-checkpoints/).
+
 ### 4.4 Answers as proofs
 
 On the log, flagtrail builds proof bundles that a person can hand to someone
@@ -301,8 +310,9 @@ and experimenters.
 
 ## 8. What's next
 
-- **A public transparency log:** checkpoints published where customers and
-  auditors can monitor them, as Certificate Transparency does for certificates.
+- **Monitors for public logs:** the publishing above exists; next, independent
+  monitors that gossip what they have seen, so a log can't show different
+  histories to different people.
 - **Keys in a KMS or HSM**, and rotation recorded in the log.
 - **A hosted witness**, so a team gets an independent check without running one.
 - **Adapters beyond Flagsmith** through OpenFeature, and for other flag platforms.
