@@ -104,6 +104,8 @@ class Runtime:
         source = PostgresAuditSource(cfg.flagsmith_database_url) if cfg.flagsmith_database_url else None
         recorder = Recorder(ledger, client, webhook_secret=cfg.webhook_secret, alerter=alerter,
                             corroborator=Corroborator(source) if source else None)
+        if source is not None:
+            recorder.key_actor = source.key_actor
         schedule = Schedule(poll=cfg.poll_seconds, verify=cfg.verify_seconds,
                             rows=cfg.row_watch_seconds)
         watcher = Watcher(recorder, verifiers, anchors, schedule, source)

@@ -13,6 +13,8 @@ ever runs SELECTs and never writes to Flagsmith.
 
     CREATE ROLE flagtrail_ro LOGIN PASSWORD '...';
     GRANT SELECT ON audit_auditlog TO flagtrail_ro;
+    -- optional: name the API key behind a change (two columns only, never the hashed key)
+    GRANT SELECT (id, name) ON api_keys_masterapikey TO flagtrail_ro;
     -- strict mode (FLAGTRAIL_ROW_WATCH=1) also reads row versions of the flag tables:
     GRANT SELECT ON features_featurestate, features_featurestatevalue,
         features_featuresegment, multivariate_multivariatefeaturestatevalue,
@@ -40,6 +42,10 @@ _QUERIES = {name: f"SELECT {COLUMNS} FROM audit_auditlog WHERE {where} ORDER BY 
                                 ("since", "created_date >= %s"))}
 COMPARED = ("created", "log", "author_id", "environment_id", "project_id",
             "object_type", "object_id")
+# Flagsmith's audit webhook leaves the author empty for a change made with an API key
+# (Flagsmith#8261), though the row knows the key. Reads the key's name, never its hash.
+_KEY_NAME = ("SELECT k.name FROM audit_auditlog a JOIN api_keys_masterapikey k "
+             "ON k.id = a.master_api_key_id WHERE a.id = %s AND a.author_id IS NULL")
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,17 @@ class PostgresAuditSource:
 
     def rows_since(self, when: datetime) -> list[AuditRow]:
         return self._select("since", (when,))
+
+    def key_actor(self, audit_id: int) -> str | None:
+        """"API key NAME" for an audit record made with an organisation API key, else None.
+        Needs ``GRANT SELECT (id, name) ON api_keys_masterapikey``; callers treat any
+        error as "no name"."""
+        import psycopg
+
+        with psycopg.connect(self.dsn, autocommit=True, connect_timeout=3) as conn:
+            conn.read_only = True
+            row = conn.execute(_KEY_NAME, (audit_id,)).fetchone()
+        return f"API key {row[0]}" if row and row[0] else None
 
 
 def history_digest(rows: Iterable[AuditRow]) -> tuple[int, str]:

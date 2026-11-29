@@ -185,7 +185,7 @@ so none of them hides a change from it:
 |---|---|---|
 | [Flagsmith#9172](https://github.com/Flagsmith/flagsmith/issues/9172) | Self-hosted without an Enterprise licence, the audit API answers with an empty list that looks exactly like "nothing changed". | Reads `audit_auditlog` through a read-only role, so it sees every row whatever the plan. |
 | [Flagsmith#9117](https://github.com/Flagsmith/flagsmith/issues/9117) | The audit API returns HTTP 500 when called with an organisation API key. | Never calls that endpoint. |
-| [Flagsmith#8261](https://github.com/Flagsmith/flagsmith/issues/8261) | Changes made with an API key show a blank user in the audit log. | Its record of each flag change names the API key, taken from Flagsmith's flag webhook. |
+| [Flagsmith#8261](https://github.com/Flagsmith/flagsmith/issues/8261) | Changes made with an API key show a blank user in the audit log, and deleting the key later erases even the link to it. | Records the key's name with the change (read from the audit table with a two-column grant, never the hashed key), sealed, so it survives the key's deletion. |
 
 And all three assume the audit table is honest. A change written straight to the database
 has no audit row at all; flagtrail still sees it in what the environment serves.

@@ -61,7 +61,8 @@ def attribution(said: list[tuple[str, Any]]) -> str:
     that looks like an email counts as a person only if Flagsmith's audit record of the
     change doesn't say nobody made it, as it does for an API key's change."""
     kinds = {_actor(a) for _, a in said}
-    keyless = any(k == "flagsmith.audit" and _actor(a) == "unknown" for k, a in said)
+    keyless = any(k == "flagsmith.audit" and (_actor(a) == "unknown" or str(a).startswith("API key "))
+                  for k, a in said)
     if "person" in kinds and not keyless:
         return "person"
     return "api_key" if kinds & {"api_key", "person"} else "unknown"

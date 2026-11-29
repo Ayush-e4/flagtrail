@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from .alerts import Alert, Alerter, change_feed
@@ -57,6 +58,9 @@ class Recorder:
         self.suspects: list[Suspect] = []
         self.claims: list[Suspect] = []
         self.audit_ids: dict[int, dict[str, Any]] = {}
+        # audit id -> "API key NAME", from Flagsmith's audit table (see key_actor in reconcile)
+        self.key_actor: Callable[[int], str | None] | None = None
+        self._key_actor_failed = False
         self.wake = threading.Event()
         self.index_key = identities.secret(ledger.signer) if ledger.signer else None
         self._load()
@@ -71,6 +75,9 @@ class Recorder:
         """Record a signed webhook. Returns None for a duplicate (already recorded)."""
         webhooks.verify_signature(body, signature, self.webhook_secret)
         kind, data = webhooks.normalize(body)
+        if kind == "flagsmith.audit" and data.get("actor") == "unknown" \
+                and data.get("audit_id") is not None and not data.get("system_event"):
+            data = {**data, "actor": self._key_name(data["audit_id"]) or "unknown"}
         digest = body_digest(body)
         with self.lock:
             if self.replay.is_duplicate(digest):
@@ -93,6 +100,22 @@ class Recorder:
                     "It was recorded but explains nothing: it may be a replay.", seq=entry.seq))
         self.wake.set()  # snapshot now, to capture what is actually served
         return entry
+
+    def _key_name(self, audit_id: int) -> str | None:
+        """The API key behind an audit record whose webhook names nobody; None if unknown."""
+        if self.key_actor is None:
+            return None
+        try:
+            name = self.key_actor(audit_id)
+        except Exception as exc:  # a missing grant or a slow database must not lose the webhook
+            if not self._key_actor_failed:
+                self._key_actor_failed = True
+                log.warning("can't name API keys from Flagsmith's audit table (%s); "
+                            "GRANT SELECT (id, name) ON api_keys_masterapikey to enable it",
+                            type(exc).__name__)
+            return None
+        # the same cleaning as the webhook's own fields
+        return webhooks._text(name, 500) if isinstance(name, str) and name else None
 
     def _explain(self, env_id: int | None, project: str | None, seq: int,
                  feature: str | None, expect: dict[str, Any]) -> None:
