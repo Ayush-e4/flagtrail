@@ -9,6 +9,8 @@ flagtrail code. flagtrail runs beside Flagsmith and watches their projects.
 | [Coppervale Business](http://localhost:8090/coppervale) | A business bank | `daily_transfer_limit` ($50,000; $250,000 for the `enterprise_accounts` segment), `fraud_screening`, `same_day_wire`, `service_notice` |
 | [Pinewick](http://localhost:8090/pinewick) | A furniture store | `lounge_chair_price`: an experiment, $1,290 against $1,490, split 50/50; `delivery_banner` |
 
+![The showcase's start page: what flagtrail is, how the demo is wired, and two stories to try](img/showcase-start.png)
+
 Everything is fictional: the companies, the people (Emily Carter, Coppervale's
 engineer, owns the Flagsmith login), the 40 business accounts and the 30 shoppers.
 
@@ -73,6 +75,8 @@ psql "UPDATE features_featurestatevalue SET integer_value = 500000 WHERE feature
 # The app now shows a $500,000 limit, and the $120,000 payment goes through.
 psql "UPDATE features_featurestatevalue SET integer_value = 50000 WHERE feature_state_id = $LIMIT"
 ```
+
+![Coppervale's Send money page, with the daily transfer limit Flagsmith serves](img/coppervale-send.png)
 
 What flagtrail shows:
 

@@ -21,6 +21,13 @@ sources database, dir:/anchor, git:git@github.com:acme/flag-anchors.git
 ✓ VERIFIED: history is intact
 ```
 
+![flagtrail inside Flagsmith's own dashboard: a red banner reporting two changes nobody reported, a silent-change badge on daily_transfer_limit, and proven badges on the honest changes](docs/img/flagsmith-coppervale-alarm.png)
+
+*Someone raised a bank's transfer limit straight in Flagsmith's database and put
+it back. Flagsmith's audit log shows nothing; flagtrail shows it in Flagsmith's
+own dashboard, verified in the browser. The honest change next to it, made with
+an API key, is proven and attributed.*
+
 ## Why
 
 A self-hosted Flagsmith keeps flags and its audit log in ordinary Postgres
@@ -122,7 +129,13 @@ from the same Flagsmith with its own SDK, and contain no flagtrail code:
   price. flagtrail proves the experiment clean, catches someone rigging its split,
   and gives a disputing customer a receipt for the price they were shown.
 
-Every scene, with its commands: [docs/showcase.md](docs/showcase.md).
+<table><tr>
+<td><img src="docs/img/coppervale-home.png" alt="Coppervale Business: balances, recent activity, and a $50,000 daily transfer limit read from Flagsmith"></td>
+<td><img src="docs/img/pinewick-product.png" alt="Pinewick: the Arlo lounge chair at $1,290, a price chosen by a Flagsmith experiment"></td>
+</tr></table>
+
+Every scene, with its commands: [docs/showcase.md](docs/showcase.md), or one
+command each with [`deploy/demo/scenes.sh`](deploy/demo/scenes.sh).
 
 ## How it uses Flagsmith
 
